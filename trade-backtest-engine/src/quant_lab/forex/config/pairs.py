@@ -83,6 +83,19 @@ class ForexPairSpec:
             return 1.0 / float(rates[inverse])
         raise KeyError(f"need a {direct} or {inverse} rate to value {self.symbol} in {acct}")
 
+    def base_to_account_rate(
+        self, account_currency: str, price: float, rates: Optional[Mapping[str, float]] = None
+    ) -> float:
+        """Account-currency value of 1 unit of the base currency (for margin
+        and notional). EUR/USD in USD = price; USD/JPY in USD = 1."""
+        return price * self.quote_to_account_rate(account_currency, price, rates)
+
+    def margin_required(
+        self, units: float, account_currency: str, price: float,
+        rates: Optional[Mapping[str, float]] = None,
+    ) -> float:
+        return abs(units) * self.base_to_account_rate(account_currency, price, rates) * self.margin_rate
+
     def pip_value_per_unit(
         self, account_currency: str, price: float, rates: Optional[Mapping[str, float]] = None
     ) -> float:
