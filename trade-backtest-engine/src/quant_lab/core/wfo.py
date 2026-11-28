@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from quant_lab.core.engine import BacktestResult, Trade
-from quant_lab.core.metrics import tear_sheet
+from quant_lab.core.metrics import sample_warning, tear_sheet
 from quant_lab.core.strategy import BaseStrategy
 from quant_lab.core.types import Bar
 
@@ -58,8 +58,25 @@ class WalkForwardReport:
                          **{f"param_{k}": v for k, v in f.best_params.items()},
                          f"IS {self.objective}": f.in_sample_score,
                          "OOS Net PnL": ts["Net PnL"], "OOS Sharpe": ts["Sharpe"],
-                         "OOS Max DD %": ts["Max Drawdown %"], "OOS Trades": ts["Trades"]})
+                         "OOS Max DD %": ts["Max Drawdown %"], "OOS Trades": ts["Trades"],
+                         "Note": _fold_note(f)})
         return pd.DataFrame(rows)
+
+    @property
+    def warnings(self) -> List[str]:
+        """Plain-English reasons the walk-forward result may be unreliable."""
+        out = [f"fold {f.index}: {_fold_note(f)}" for f in self.folds if _fold_note(f)]
+        msg = sample_warning(len(self.oos_trades), "stitched out-of-sample")
+        return out + ([msg] if msg else [])
+
+
+def _fold_note(f: Fold) -> str:
+    notes = []
+    if not np.isfinite(f.in_sample_score):
+        notes.append("no parameter set reached min_trades in training (pick was arbitrary)")
+    if not f.out_of_sample.trades:
+        notes.append("0 out-of-sample trades (test window too short for this strategy)")
+    return "; ".join(notes)
 
 
 def _score(result: BacktestResult, objective: str, min_trades: int) -> float:

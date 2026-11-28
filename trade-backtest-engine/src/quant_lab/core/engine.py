@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Any, Dict, Iterable, List, Optional, Protocol
+from typing import Any, Dict, Iterable, List, NamedTuple, Optional, Protocol
 
 import pandas as pd
 
@@ -65,6 +65,29 @@ class ExecutionModel(Protocol):
         """Account-currency cash flow for holding ``position`` from
         ``prev_bar`` to ``bar``: FX swaps, futures roll costs. Negative = cost."""
         ...
+
+    # Optional (looked up with getattr, so futures doesn't need them):
+    #   quote_bar(side, bar) -> Quote   prices a buy (+1, ask) or sell (-1, bid)
+    #                                   executes against; default is the mid bar.
+    #   half_spread(bar) -> float      half the bid/ask spread in price units,
+    #                                   used to report spread paid; default 0.
+
+
+class Quote(NamedTuple):
+    open: float
+    high: float
+    low: float
+    close: float
+
+
+def quote(model: Any, side: int, bar: Bar) -> Quote:
+    fn = getattr(model, "quote_bar", None)
+    return fn(side, bar) if fn else Quote(bar.open, bar.high, bar.low, bar.close)
+
+
+def half_spread(model: Any, bar: Bar) -> float:
+    fn = getattr(model, "half_spread", None)
+    return fn(bar) if fn else 0.0
 
 
 @dataclass
@@ -181,7 +204,8 @@ class Backtester:
             nonlocal pos
             px = model.fill_price(-p.side, ref, bar, otype)
             gross = model.pnl(p.entry_price, px, qty, p.side, bar)
-            slip = abs(model.pnl(ref, px, qty, 1, bar))
+            # cost vs. mid: spread (ref is already on the bid/ask) + slippage
+            slip = abs(model.pnl(ref + p.side * half_spread(model, bar), px, qty, 1, bar))
             fee = model.fees(qty, px, bar)
             p.fees += fee
             p.slippage += slip
@@ -217,13 +241,13 @@ class Backtester:
             if pending is not None:
                 sig, pending = pending, None
                 if sig.action is SignalAction.EXIT and pos is not None:
-                    cash += close(pos, pos.qty, bar.open, bar, "signal")
+                    cash += close(pos, pos.qty, quote(model, -pos.side, bar).open, bar, "signal")
                 elif sig.is_entry:
                     side = int(sig.side)
                     if pos is not None and pos.side != side:
-                        cash += close(pos, pos.qty, bar.open, bar, "reverse")
+                        cash += close(pos, pos.qty, quote(model, -pos.side, bar).open, bar, "reverse")
                     if pos is None:
-                        ref = _trigger_price(sig, side, bar)
+                        ref = _trigger_price(sig, side, quote(model, side, bar))
                         if ref is not None:
                             px = model.fill_price(side, ref, bar, sig.order_type)
                             stop = sig.stop_loss
@@ -235,7 +259,8 @@ class Backtester:
                                 if qty > 0:
                                     fee = model.fees(qty, px, bar)
                                     cash -= fee
-                                    slip = abs(model.pnl(ref, px, qty, 1, bar))
+                                    mid = ref - side * half_spread(model, bar)
+                                    slip = abs(model.pnl(mid, px, qty, 1, bar))
                                     risk_money = abs(model.pnl(px, stop, qty, 1, bar))
                                     pos = _OpenPosition(side, qty, bar.ts, px, stop, sig.take_profit, stop,
                                                         risk_money, sig.tag, entry_qty=qty,
@@ -250,7 +275,7 @@ class Backtester:
 
             # -- session flatten at the close
             if pos is not None and model.must_flatten(bar):
-                cash += close(pos, pos.qty, bar.close, bar, "session_flatten")
+                cash += close(pos, pos.qty, quote(model, -pos.side, bar).close, bar, "session_flatten")
 
             # -- streak / daily-loss bookkeeping for trades that just closed
             while seen < len(trades):
@@ -292,7 +317,7 @@ class Backtester:
 
         # close anything left at the final close so every trade is counted
         if pos is not None and prev is not None:
-            cash += close(pos, pos.qty, prev.close, prev, "end_of_data")
+            cash += close(pos, pos.qty, quote(model, -pos.side, prev).close, prev, "end_of_data")
             eq_val[-1] = cash
         return BacktestResult(
             equity=pd.Series(eq_val, index=pd.DatetimeIndex(eq_ts), name="equity", dtype=float),
@@ -303,12 +328,14 @@ class Backtester:
     def _manage_intrabar(self, pos: _OpenPosition, bar: Bar, close, entered_by_stop: bool) -> float:
         cash = 0.0
         long = pos.side > 0
+        # Exits sell a long on the bid and buy back a short on the ask.
+        bar_q = quote(self.model, -pos.side, bar)
         # stop first (pessimistic)
         if pos.stop is not None:
-            hit = bar.low <= pos.stop if long else bar.high >= pos.stop
+            hit = bar_q.low <= pos.stop if long else bar_q.high >= pos.stop
             if hit:
-                gap = bar.open < pos.stop if long else bar.open > pos.stop
-                ref = bar.open if gap and bar.ts != pos.entry_ts else pos.stop
+                gap = bar_q.open < pos.stop if long else bar_q.open > pos.stop
+                ref = bar_q.open if gap and bar.ts != pos.entry_ts else pos.stop
                 return close(pos, pos.qty, ref, bar, "stop", OrderType.STOP)
         if entered_by_stop:
             return cash
@@ -317,23 +344,23 @@ class Backtester:
         if rule and not pos.scaled and pos.initial_stop is not None:
             r_dist = abs(pos.entry_price - pos.initial_stop)
             level = pos.entry_price + pos.side * rule.r_multiple * r_dist
-            reached = bar.high >= level if long else bar.low <= level
+            reached = bar_q.high >= level if long else bar_q.low <= level
             if reached and r_dist > 0:
                 part = self.model.round_quantity(pos.qty * rule.fraction)
                 pos.scaled = True
                 if 0 < part < pos.qty:
-                    ref = max(level, bar.open) if long else min(level, bar.open)
+                    ref = max(level, bar_q.open) if long else min(level, bar_q.open)
                     cash += close(pos, part, ref, bar, "scale_out", OrderType.LIMIT)
                     pos.stop = pos.entry_price + pos.side * rule.breakeven_offset
         if pos.target is not None and pos.qty > 0:
-            hit = bar.high >= pos.target if long else bar.low <= pos.target
+            hit = bar_q.high >= pos.target if long else bar_q.low <= pos.target
             if hit:
-                ref = max(pos.target, bar.open) if long else min(pos.target, bar.open)
+                ref = max(pos.target, bar_q.open) if long else min(pos.target, bar_q.open)
                 cash += close(pos, pos.qty, ref, bar, "target", OrderType.LIMIT)
         return cash
 
 
-def _trigger_price(sig: Signal, side: int, bar: Bar) -> Optional[float]:
+def _trigger_price(sig: Signal, side: int, bar: Quote) -> Optional[float]:
     """Reference fill price for a pending entry on ``bar``, or ``None`` if
     a stop/limit order is not triggered."""
     if sig.order_type is OrderType.MARKET:

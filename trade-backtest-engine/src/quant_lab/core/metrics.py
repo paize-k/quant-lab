@@ -8,7 +8,7 @@ equity (last mark of each calendar day), so they mean the same thing for
 
 from __future__ import annotations
 
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Optional
 
 import numpy as np
 import pandas as pd
@@ -40,6 +40,26 @@ def daily_equity(equity: pd.Series) -> pd.Series:
     if idx.tz is not None:
         local.index = idx.tz_convert("UTC")
     return local.groupby(local.index.normalize()).last()
+
+
+MIN_TRADES_FOR_STATS = 30
+"""Below this many trades, ratios such as Sharpe and win rate are too noisy
+to trust. With n trades the standard error of a win rate p is
+sqrt(p(1-p)/n): about 9 percentage points at n = 30, 18 at n = 8."""
+
+
+def sample_warning(n_trades: int, label: str = "",
+                   min_trades: int = MIN_TRADES_FOR_STATS) -> Optional[str]:
+    """A plain-English warning when a result has too few trades to judge, or
+    ``None`` when the sample is big enough. Sharpe shows NaN when there were
+    no trades because flat equity has zero volatility (0 / 0)."""
+    who = f"{label}: " if label else ""
+    if n_trades == 0:
+        return f"{who}no trades, so Sharpe/Sortino are undefined (NaN). Use more data or loosen the filters."
+    if n_trades < min_trades:
+        return (f"{who}only {n_trades} trades (< {min_trades}); the ratios are mostly noise. "
+                "Treat this result as inconclusive.")
+    return None
 
 
 def tear_sheet(result: BacktestResult, periods_per_year: int = 252) -> pd.Series:
