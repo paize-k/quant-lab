@@ -423,3 +423,132 @@ report = validate(bars, get_pair("EUR_USD"))
 print(report.tear_sheets.round(2))
 print(report.robustness.round(2))
 ```
+
+## 13. Review round 1: what your review found, and the theory behind each fix
+
+Your review on PR #4 raised four points. Each one is a lesson that applies
+well beyond this code, so here is the reasoning, not just the patch.
+
+### 13.1 "Sharpe is NaN with 0 out-of-sample trades": sample size
+
+Sharpe is $\bar r / \sigma_r \cdot \sqrt{252}$. With no trades the equity is
+flat, every daily return is 0, so $\bar r = 0$ and $\sigma_r = 0$: the ratio
+is $0/0$, which is genuinely undefined. NaN is the honest answer. The bug
+was that it was *silent*.
+
+The deeper problem is that 8 trades cannot tell you anything. A win rate
+$\hat p$ measured on $n$ trades has standard error
+
+$$\mathrm{SE}(\hat p) = \sqrt{\frac{p(1-p)}{n}}.$$
+
+At $p = 0.5$: $n = 8$ gives SE ≈ 18 percentage points, so a "50% win rate"
+is really "somewhere between about 15% and 85%" (±2 SE). At $n = 30$ SE is
+about 9 points, and at $n = 100$ it is 5. The 30-trade line is a rule of
+thumb, not a law, but below it no ratio deserves your trust.
+
+**What changed.** `core/metrics.py` has `sample_warning(n_trades)` and
+`MIN_TRADES_FOR_STATS = 30`. `WalkForwardReport.folds_frame()` has a
+**Note** column, and `WalkForwardReport.warnings` lists folds with 0 OOS
+trades or where no parameter set reached `min_trades` in training (the
+"best" parameters there were an arbitrary pick). Both validation suites
+expose `report.warnings`, emit them as Python warnings, and the demo prints
+them under the tables. MTF Trend Pullback now says plainly: 8 trades,
+inconclusive; every WFO fold had 0 OOS trades.
+
+### 13.2 "Total Carry is 0 everywhere": when does swap get charged?
+
+Swap is booked once per day at **17:00 New York** (22:00 UTC in winter,
+21:00 in summer). A position pays or earns it only if it is open *at that
+instant*:
+
+$$\text{carry} = \sum_{\text{rollovers } k \in (t_{entry},\, t_{exit}]} \text{swap\_per\_unit}(side) \cdot \text{units} \cdot \text{nights}_k$$
+
+with $\text{nights}_k = 3$ on Wednesday (it settles the weekend). The M3
+strategies are all intraday: the breakout exits by 20:00 UTC, Asian
+reversion by 07:00, and the pullback's targets and stops are hit within
+hours. None of the 177 hybrid trades or 8 pullback trades crossed a
+rollover, so 0 is the correct total. The swap engine was reached and
+correctly charged nothing.
+
+**What changed.** A new end-to-end test
+(`test_carry_reaches_tear_sheet_when_a_trade_holds_over_rollover`) holds a
+EUR/USD long across Wednesday's rollover and checks that the trade's carry
+and the tear sheet's **Total Carry** equal the triple-night swap. A second
+test checks that a trade closed before 22:00 UTC pays nothing. Carry will
+matter in M4 for any bot that holds overnight, and for swing strategies.
+
+### 13.3 "The hybrid sends most trades to Asian reversion": a base-rate bias
+
+The router entered `asian_quiet` when the bar was in Asian hours **and** its
+ATR percentile was ≤ 0.5. The percentile was taken over the last 200
+fifteen-minute bars, about two days of *all* hours. FX volatility has a
+strong daily cycle: Asian bars are typically half as volatile as London/NY
+bars. Ranked against a mixed window, nearly every Asian bar sits in the
+bottom half, so "quiet" was true almost every night. That is a **base-rate
+(seasonality) bias**: the filter measured the time of day, not the regime.
+Result: 158 of 177 hybrid trades went to the Asian strategy, and the hybrid
+inherited its losses.
+
+The fix is to compare like with like. `SessionPercentile` keeps a separate
+history for each time-of-day slot and ranks tonight's 02:15 ATR against the
+last 20 nights at 02:15:
+
+$$\text{pct}_t = \frac{\#\{\,d \in \text{last } D \text{ days} : \mathrm{ATR}_{d,\,\text{slot}(t)} < \mathrm{ATR}_t\,\}}{D}.$$
+
+Now a threshold of 0.5 means "quieter than a typical Asian night", which is
+true about half the time, as a percentile should be. It is the default
+(`atr_pct_mode="session"`); `"rolling"` keeps the old behaviour for
+comparison.
+
+| Hybrid on 120 synthetic days | Trades | → Asian | Net PnL |
+|---|---|---|---|
+| Before (rolling percentile) | 177 | 158 | −25,371 |
+| After (session percentile + cost gate) | 94 | 75 | −17,338 |
+
+The hybrid now loses less than Asian reversion alone (−24,917), but it still
+loses. That is expected: the synthetic data is a random walk with no edge
+for anyone, so a router can only choose *which* zero-edge trades to pay
+spread on. Routing reduces cost exposure. It cannot create edge.
+
+One caveat for review: `SessionPercentile` needs 5 nights of history per
+slot before it gives a value, and the walk-forward test windows here are
+about 9 days long and start cold. So the hybrid trades less in each OOS
+window than in the full run (13 OOS trades). Warming strategies up on the
+tail of the training window is a WFO improvement worth doing later.
+
+### 13.4 "Spread is 58% of Asian reversion's loss": the break-even maths, observed
+
+Section 3 predicted it. With stop $S = 6$ pips, target $T = 4$ and round-trip
+cost $c = 1.6$, the break-even win rate is
+
+$$p^* = \frac{S + c}{S + T} = \frac{7.6}{10} = 76\%.$$
+
+The strategy won 34%. On the actual run, spread cost was 13,920 of a
+24,073 loss, 58%. Without any spread the strategy would still lose (the
+data has no edge), but the spread more than doubles the damage. Small
+targets are the problem: spread is a fixed cost per trade, so its share of
+the reward is $c / T$. At $T = 4$ pips, 1.6 pips of spread is 40% of the
+reward before the trade starts.
+
+**What changed.** `AsianRangeReversion` has a cost gate,
+`min_reward_spread = 3.0`: skip a trade unless the distance to target is at
+least 3× the current bid/ask spread, i.e. the spread is at most a third of
+the reward. On this data it removes only 14 of 160 trades, because most
+targets already clear 3×. That is an honest result: the gate stops the
+worst trades, but the real fix for a 34% win rate against a 76% break-even
+is real edge (tested on real OANDA data) or a much tighter ECN spread.
+
+### 13.5 How to review this round
+
+1. `core/metrics.py` `sample_warning` and `core/wfo.py` `_fold_note`: are
+   the thresholds and wording right for you?
+2. `forex/strategies/_tools.py` `SessionPercentile`: check that the value is
+   ranked *before* it is stored (no look-ahead), and that slots are keyed by
+   time of day.
+3. `forex/strategies/hybrid.py` `candidates()`: the router now calls the
+   session percentile with the bar timestamp.
+4. Run `python -m quant_lab.forex.validation` and read the **Warnings**
+   block first, then the tables.
+5. New tests: `tests/forex/test_engine.py` (carry end to end),
+   `tests/forex/test_strategies.py` (session percentile, routing, cost
+   gate), `tests/core/test_validation_tools.py` (sample warnings).

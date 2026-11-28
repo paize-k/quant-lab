@@ -16,12 +16,18 @@ class AsianRangeReversion(BaseStrategy):
     but closes back inside it (a false breakout), fade it: stop
     ``buffer_pips`` beyond the poke, target the range midpoint. Skip wide
     ranges (``max_range_pips``): reversion works in quiet markets. Exit
-    anything left at ``exit_time`` (the London open)."""
+    anything left at ``exit_time`` (the London open).
+
+    Cost gate: the target distance must be at least ``min_reward_spread``
+    times the bar's bid/ask spread. Asian ranges are small, so the spread
+    can eat most of the reward; this skips trades where it would. Bars
+    without quotes skip the gate. Set it to 0 to switch it off."""
 
     name = "fx_asian_range_reversion"
     default_params = {
         "pair": "EUR_USD", "range_hours": 3, "entry_end": time(6, 0), "exit_time": time(7, 0),
         "max_range_pips": 30.0, "buffer_pips": 2.0, "min_stop_pips": 4.0, "max_trades": 2,
+        "min_reward_spread": 3.0,
     }
 
     def validate_params(self) -> None:
@@ -30,6 +36,8 @@ class AsianRangeReversion(BaseStrategy):
             raise ValueError("range_hours must be 1..6")
         if p["max_range_pips"] <= 0:
             raise ValueError("max_range_pips must be positive")
+        if p["min_reward_spread"] < 0:
+            raise ValueError("min_reward_spread must be >= 0")
 
     @property
     def max_history(self):
@@ -67,6 +75,10 @@ class AsianRangeReversion(BaseStrategy):
             return Signal.hold()
 
         mid = (self.high + self.low) / 2
+        if bar.has_quotes and p["min_reward_spread"] > 0:
+            spread = bar.ask_close - bar.bid_close
+            if abs(bar.close - mid) < p["min_reward_spread"] * spread:
+                return Signal.hold()
         buf, min_stop = p["buffer_pips"] * self.pip, p["min_stop_pips"] * self.pip
         if bar.high > self.high and self.low < bar.close < self.high:
             self.trades += 1

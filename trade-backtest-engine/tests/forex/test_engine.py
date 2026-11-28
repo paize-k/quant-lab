@@ -121,3 +121,38 @@ def test_entry_blocks():
 def test_commission_profile():
     core = replace(EUR, commission_per_10k_per_side=0.5)
     assert ForexExecutionModel(core).fees(100_000, 1.1, None) == pytest.approx(5.0)
+
+
+def test_carry_reaches_tear_sheet_when_a_trade_holds_over_rollover():
+    """End to end: a long held through Wednesday's 17:00 New York rollover
+    pays three nights of swap, and the tear sheet's Total Carry shows it.
+    (The M3 strategies all exit before 22:00 UTC, which is why their carry
+    is 0, not because swaps are switched off.)"""
+    from quant_lab.core.metrics import tear_sheet
+    from quant_lab.forex.engine import run_backtest
+    from tests.core.helpers import Script
+
+    t0 = datetime(2026, 3, 4, 18, 0, tzinfo=UTC)          # Wednesday, 13:00 New York
+    bars = [mid_bar(t0 + timedelta(hours=i), 1.1, 1.1005, 1.0995, 1.1) for i in range(1, 9)]
+    plan = {0: Signal(SignalAction.ENTER_LONG, stop_loss=1.09, take_profit=1.12),
+            6: Signal(SignalAction.EXIT)}
+    res = run_backtest(Script(plan=plan), bars, EUR)
+    assert len(res.trades) == 1
+    t = res.trades[0]
+    assert rollovers_between(t.entry_ts, t.exit_ts)       # crossed 22:00 UTC
+    expected = EUR.swap_amount(Side.LONG, t.qty, date(2026, 3, 4))
+    assert expected < 0                                    # EUR_USD long pays swap
+    assert t.carry == pytest.approx(expected)
+    assert tear_sheet(res)["Total Carry"] == pytest.approx(expected)
+
+
+def test_strategies_flat_before_rollover_pay_no_carry():
+    from quant_lab.core.metrics import tear_sheet
+    from quant_lab.forex.engine import run_backtest
+    from tests.core.helpers import Script
+
+    t0 = datetime(2026, 3, 4, 14, 0, tzinfo=UTC)
+    bars = [mid_bar(t0 + timedelta(hours=i), 1.1, 1.1005, 1.0995, 1.1) for i in range(1, 6)]
+    plan = {0: Signal(SignalAction.ENTER_LONG, stop_loss=1.09, take_profit=1.12),
+            3: Signal(SignalAction.EXIT)}
+    assert tear_sheet(run_backtest(Script(plan=plan), bars, EUR))["Total Carry"] == 0.0

@@ -81,3 +81,55 @@ def test_hurst_exponent_regimes():
 def test_mtf_pullback_needs_htf_trend():
     s = MTFTrendPullback()
     assert s.htf_trend().name == "FLAT"   # nothing until HTF bars complete
+
+
+def test_session_percentile_compares_same_time_of_day_only():
+    from datetime import datetime, timedelta, timezone
+    from quant_lab.forex.strategies._tools import SessionPercentile
+
+    sp = SessionPercentile(days=3, min_days=2)
+    day0 = datetime(2026, 3, 2, tzinfo=timezone.utc)
+    # Asian slot is always quiet (1), London slot always busy (10).
+    for d in range(3):
+        base = day0 + timedelta(days=d)
+        sp.update(base + timedelta(hours=2), 1.0)
+        sp.update(base + timedelta(hours=10), 10.0)
+    # A normal Asian night ranks mid-pack, not "quieter than everything".
+    assert sp.update(day0 + timedelta(days=3, hours=2), 1.0) == 0.0
+    assert sp.update(day0 + timedelta(days=4, hours=2), 1.5) == 1.0
+    # Unseen slot: not enough history yet.
+    assert sp.update(day0 + timedelta(days=4, hours=5), 1.0) is None
+
+
+def test_hybrid_session_mode_routes_fewer_trades_to_asian():
+    from collections import Counter
+    from quant_lab.core.data import bars_from_dataframe
+    from quant_lab.forex.config import get_pair
+    from quant_lab.forex.data import add_modeled_spread
+    from quant_lab.forex.data.synthetic import synthetic_fx
+    from quant_lab.forex.engine import run_backtest
+    from quant_lab.forex.strategies import ForexHybrid
+
+    pair = get_pair("EUR_USD")
+    bars = list(bars_from_dataframe(add_modeled_spread(synthetic_fx(pair, days=40), pair),
+                                    symbol="EUR_USD"))
+    asian = lambda r: Counter(t.tag.split(":")[-1] for t in r.trades)["asian"]
+    rolling = run_backtest(ForexHybrid(atr_pct_mode="rolling"), bars, pair)
+    session = run_backtest(ForexHybrid(), bars, pair)
+    assert asian(session) < asian(rolling)
+
+
+def test_asian_cost_gate_skips_trades_where_spread_eats_the_reward():
+    from quant_lab.core.data import bars_from_dataframe
+    from quant_lab.forex.config import get_pair
+    from quant_lab.forex.data import add_modeled_spread
+    from quant_lab.forex.data.synthetic import synthetic_fx
+    from quant_lab.forex.engine import run_backtest
+    from quant_lab.forex.strategies import AsianRangeReversion
+
+    pair = get_pair("EUR_USD")
+    bars = list(bars_from_dataframe(add_modeled_spread(synthetic_fx(pair, days=40), pair),
+                                    symbol="EUR_USD"))
+    off = run_backtest(AsianRangeReversion(min_reward_spread=0), bars, pair)
+    strict = run_backtest(AsianRangeReversion(min_reward_spread=6), bars, pair)
+    assert len(strict.trades) < len(off.trades)

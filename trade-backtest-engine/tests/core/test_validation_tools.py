@@ -103,3 +103,10 @@ def test_walk_forward_anchored_starts_at_first_bar():
     rep = walk_forward(Alternate, {"every": [3, 4]}, bars, _run, n_folds=3, anchored=True,
                        min_trades=1, initial_equity=10_000)
     assert all(f.train_start == bars[0].ts for f in rep.folds)
+
+
+def test_sample_warning_levels():
+    from quant_lab.core.metrics import sample_warning
+    assert "undefined" in sample_warning(0, "x")
+    assert "only 8 trades" in sample_warning(8)
+    assert sample_warning(30) is None

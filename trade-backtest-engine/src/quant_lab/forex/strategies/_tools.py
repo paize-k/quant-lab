@@ -114,3 +114,30 @@ class RollingHurst:
         self._win.append(math.log(price))
         self.value = hurst_exponent(self._win, self.max_lag) if len(self._win) == self._win.maxlen else None
         return self.value
+
+
+class SessionPercentile:
+    """Percentile rank of a value against the *same time of day* on the last
+    ``days`` days.
+
+    A plain rolling percentile over intraday bars mixes quiet Asian bars with
+    busy London/NY bars, so an Asian bar almost always looks "quiet". Here
+    each UTC time-of-day slot (e.g. 02:15) keeps its own history, so the rank
+    answers "is tonight quieter than a normal night at this hour?".
+    Returns ``None`` until a slot has ``min_days`` prior values, then ranks
+    against up to ``days`` of them. The current value is ranked before it is
+    stored, so there is no look-ahead.
+    """
+
+    def __init__(self, days: int = 20, min_days: int = 5) -> None:
+        if not (2 <= min_days <= days):
+            raise ValueError("need 2 <= min_days <= days")
+        self.days, self.min_days = days, min_days
+        self._slots: dict = {}
+        self.value: Optional[float] = None
+
+    def update(self, ts: datetime, x: float) -> Optional[float]:
+        hist: Deque[float] = self._slots.setdefault(bar_time(ts), deque(maxlen=self.days))
+        self.value = sum(v < x for v in hist) / len(hist) if len(hist) >= self.min_days else None
+        hist.append(x)
+        return self.value

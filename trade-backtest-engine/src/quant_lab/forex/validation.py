@@ -12,13 +12,14 @@ Run ``python -m quant_lab.forex.validation`` for a demo on synthetic data.
 
 from __future__ import annotations
 
+import warnings as _warnings
 from dataclasses import dataclass, field
-from typing import Dict, Mapping, Optional, Sequence, Type
+from typing import Dict, List, Mapping, Optional, Sequence, Type
 
 import pandas as pd
 
 from quant_lab.core.engine import BacktestResult
-from quant_lab.core.metrics import compare
+from quant_lab.core.metrics import compare, sample_warning
 from quant_lab.core.monte_carlo import MonteCarloReport, reshuffle
 from quant_lab.core.strategy import BaseStrategy
 from quant_lab.core.types import Bar
@@ -51,6 +52,18 @@ class ValidationReport:
     tear_sheets: pd.DataFrame
     wfo: Dict[str, WalkForwardReport] = field(default_factory=dict)
     monte_carlo: Dict[str, MonteCarloReport] = field(default_factory=dict)
+
+    @property
+    def warnings(self) -> List[str]:
+        """Plain-English sample-size warnings: read these before the numbers."""
+        out: List[str] = []
+        for name, res in self.results.items():
+            msg = sample_warning(len(res.trades), f"{name} (full sample)")
+            if msg:
+                out.append(msg)
+            if name in self.wfo:
+                out += [f"{name} WFO {w}" for w in self.wfo[name].warnings]
+        return out
 
     @property
     def robustness(self) -> pd.DataFrame:
@@ -109,6 +122,8 @@ def validate(
             report.wfo[name] = walk_forward(type(strat), spaces[name], bars, run, n_folds=wfo_folds,
                                             initial_equity=initial_equity, fixed_params=fixed,
                                             min_trades=3)
+    for msg in report.warnings:
+        _warnings.warn(msg, stacklevel=2)
     return report
 
 
@@ -127,6 +142,10 @@ def _demo() -> None:  # pragma: no cover - manual entry point
     print(rep.tear_sheets.round(2).to_string())
     print()
     print(rep.robustness.round(2).to_string())
+    if rep.warnings:
+        print("\nWarnings (read before trusting the numbers):")
+        for w in rep.warnings:
+            print(" -", w)
 
 
 if __name__ == "__main__":  # pragma: no cover
