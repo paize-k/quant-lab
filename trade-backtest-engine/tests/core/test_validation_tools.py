@@ -21,11 +21,28 @@ def test_monte_carlo_seeded_and_ordered():
     b = reshuffle(pnl, 10_000, runs=500, seed=1)
     assert a == b
     assert a.drawdown_p95 >= a.drawdown_p50 > 0
-    assert a.final_equity_p50 == pytest.approx(10_000 + sum(pnl))  # shuffling keeps the total
-    assert a.passed is True
-    assert reshuffle(pnl, 10_000, runs=200, max_dd_limit=0.1).passed is False
-    boot = reshuffle(pnl, 10_000, runs=200, bootstrap=True)
-    assert boot.final_equity_p5 <= boot.final_equity_p50
+    assert reshuffle(pnl, 10_000, runs=200, max_dd_limit=0.1).drawdown_passed is False
+
+
+def test_probability_of_loss_is_a_real_probability():
+    # A small edge: profitable overall, but bootstrap samples sometimes lose.
+    pnl = [100, -90] * 30
+    mc = reshuffle(pnl, 10_000, runs=2_000, seed=3)
+    assert 0.0 < mc.prob_loss < 1.0           # never stuck at exactly 0 or 1
+    assert mc.final_equity_p5 < 10_000 < mc.final_equity_p50 + 1_000
+
+
+def test_losing_strategy_fails_even_with_small_drawdowns():
+    pnl = [-10, 5] * 40                       # loses steadily, drawdown only ~0.4%
+    mc = reshuffle(pnl, 100_000, runs=500, max_dd_limit=20.0)
+    assert mc.drawdown_passed is True
+    assert mc.prob_loss > 0.9
+    assert mc.profit_passed is False and mc.passed is False
+
+
+def test_winning_strategy_passes():
+    mc = reshuffle([200, -50, 150, -80] * 20, 100_000, runs=500)
+    assert mc.passed is True
 
 
 class Alternate(BaseStrategy):

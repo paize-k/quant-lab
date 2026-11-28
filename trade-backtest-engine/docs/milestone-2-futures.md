@@ -67,5 +67,8 @@ a continuous series without contract codes, enough for a smoke test.
   Ratios use daily equity, so intraday bar size doesn't distort them.
 * `core.wfo.walk_forward`: rolling or anchored folds; each fold grid-searches
   in-sample and runs the winner on the following unseen window.
-* `core.monte_carlo.reshuffle`: 1,000 reorderings of the trade P&Ls; passes
-  if the 95th-percentile drawdown is within the limit (20% by default).
+* `core.monte_carlo.reshuffle`: 1,000 reorderings of the trade P&Ls give the
+  drawdown distribution (reordering never changes the total, only the path).
+  1,000 bootstrap resamples (with replacement) give the final-equity range and
+  the probability of loss. A strategy passes only if the 95th-percentile
+  drawdown is within the limit (20%) **and** P(loss) is at most 25%.

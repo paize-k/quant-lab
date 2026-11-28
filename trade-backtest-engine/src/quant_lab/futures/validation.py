@@ -63,7 +63,9 @@ class ValidationReport:
                 "WFO OOS Trades": None if w is None else w.summary["Trades"],
                 "MC p50 DD %": None if mc is None else mc.drawdown_p50,
                 "MC p95 DD %": None if mc is None else mc.drawdown_p95,
-                "MC P(loss)": None if mc is None else mc.prob_loss,
+                "MC P(loss) (bootstrap)": None if mc is None else mc.prob_loss,
+                "MC DD pass": None if mc is None else mc.drawdown_passed,
+                "MC profit pass": None if mc is None else mc.profit_passed,
                 "MC pass": None if mc is None else mc.passed,
             }
         return pd.DataFrame(rows)
@@ -80,6 +82,7 @@ def validate(
     wfo_folds: int = 4,
     mc_runs: int = 1_000,
     mc_dd_limit: float = 20.0,
+    mc_max_prob_loss: float = 0.25,
     run_wfo: bool = True,
 ) -> ValidationReport:
     bars = list(bars)
@@ -93,7 +96,8 @@ def validate(
     report = ValidationReport(results, compare(results))
     for name, res in results.items():
         report.monte_carlo[name] = reshuffle([t.net_pnl for t in res.trades], initial_equity,
-                                             runs=mc_runs, max_dd_limit=mc_dd_limit)
+                                             runs=mc_runs, max_dd_limit=mc_dd_limit,
+                                             max_prob_loss=mc_max_prob_loss)
         if run_wfo and name in spaces:
             strat = strategies[name]
             fixed = {k: v for k, v in strat.params.items() if k not in spaces[name]}
