@@ -415,10 +415,11 @@ def blocked_entries(db: PathLike, bot: Optional[str] = None, limit: int = 2000) 
     """Signals the bot did *not* act on, and why.
 
     Any event whose kind contains ``block`` counts (``entry_blocked`` today;
-    a macro-filter bot can add e.g. ``filter_blocked``). The reason comes from
-    ``reason`` (or ``filter``); the text before the first ``:`` is the
-    ``family`` used to group them, so ``"macro: high-impact news"`` and
-    ``"macro: COT extreme"`` both count under ``macro``."""
+    the Donchian macro bot writes ``macro_block`` with ``filter`` and
+    ``reason``). ``family`` groups them: the ``filter`` name when there is
+    one, otherwise the text of ``reason`` before the first ``:``, so
+    ``"macro: high-impact news"`` and ``"macro: COT extreme"`` both count
+    under ``macro``."""
     con = connect_ro(db)
     if con is None:
         return pd.DataFrame(columns=["ts", "kind", "reason", "family", "signal", "tag"])
@@ -438,8 +439,8 @@ def blocked_entries(db: PathLike, bot: Optional[str] = None, limit: int = 2000) 
         except (TypeError, ValueError):
             d = {}
         reason = str(d.get("reason") or d.get("filter") or "unspecified")
-        out.append({"ts": r["ts"], "kind": r["kind"], "reason": reason,
-                    "family": reason.split(":", 1)[0].strip() if ":" in reason else reason,
+        family = d.get("filter") or (reason.split(":", 1)[0].strip() if ":" in reason else reason)
+        out.append({"ts": r["ts"], "kind": r["kind"], "reason": reason, "family": str(family),
                     "signal": d.get("signal") or d.get("side"), "tag": d.get("tag")})
     df = pd.DataFrame(out, columns=["ts", "kind", "reason", "family", "signal", "tag"])
     if not df.empty:

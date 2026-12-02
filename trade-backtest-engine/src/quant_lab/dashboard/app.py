@@ -228,7 +228,8 @@ def blocked_panel(bot: str) -> None:
         st.caption("No blocked signals. When a strategy wants to trade and a session window, breaker or "
                    "macro filter says no, it is listed here with the reason.")
         return
-    counts = bl.groupby("reason").size().reset_index(name="n").sort_values("n", ascending=False)
+    counts = bl.groupby("family").size().reset_index(name="n").sort_values("n", ascending=False)
+    counts = counts.rename(columns={"family": "reason"})
     chart = alt.Chart(counts).mark_bar(color=P["warn"], cornerRadiusEnd=3, size=16).encode(
         x=alt.X("n:Q", title=None, axis=alt.Axis(tickMinStep=1, format="d")),
         y=alt.Y("reason:N", title=None, sort="-x", axis=alt.Axis(labelLimit=320, labelOverlap=False)),
@@ -239,7 +240,7 @@ def blocked_panel(bot: str) -> None:
         st.altair_chart(T.chart_config(chart.properties(height=max(90, 30 * len(counts))), P), width="stretch")
     with right:
         html('<div class="ql-eyebrow">Most recent</div>')
-        table(bl, ["ts", "reason", "signal", "tag"], height=260)
+        table(bl, ["ts", "family", "reason", "signal", "tag"], height=260)
 
 
 @st.fragment(run_every=REFRESH or None)
