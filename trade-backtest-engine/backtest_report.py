@@ -430,7 +430,10 @@ def auto_verdict(runs: List[TFRun], rows) -> str:
     elif others and wf(base) and all(wf(o) for o in others):
         b = wf(base)
         better = [o.tf for o in others if wf(o)["Sharpe"] > b["Sharpe"] and wf(o)["Net P&L"] > b["Net P&L"]]
-        if better:
+        if all(wf(tr)["Net P&L"] <= 0 for tr in runs):
+            lines.append("No timeframe made money on unseen data. A faster timeframe won't fix a strategy "
+                         "that has no edge before costs.")
+        elif better:
             lines.append(f"On unseen data {', '.join(better)} beat {base.tf}. Paper-trade it next to {base.tf} "
                          "before trusting it.")
         else:
