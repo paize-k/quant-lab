@@ -17,6 +17,7 @@ monitor stays live without reloading the page.
 from __future__ import annotations
 
 import os
+from html import escape
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,16 +26,17 @@ import pandas as pd
 import streamlit as st
 
 from quant_lab.dashboard import data as D
+from quant_lab.dashboard import theme as T
 from quant_lab.dashboard.processes import (
     FOREX_DBS, FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_DBS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
     BotManager, CommandError, forex_command, futures_command, pretty_log,
 )
 
 WORKDIR = Path(os.environ.get("QL_DASHBOARD_DIR") or Path(__file__).resolve().parents[3]).resolve()
-STATE_ICON = {"flat": "🟢", "in_position": "🔵", "entry_pending": "🟡", "exiting": "🟠",
-              "starting": "⚪", "reconciling": "⚪", "halted": "🔴", "stopped": "⚫"}
 
 st.set_page_config(page_title="Quant Lab bots", page_icon="📈", layout="wide")
+P = T.palette(getattr(getattr(st.context, "theme", None), "type", None))
+st.html(T.css(P))
 
 
 @st.cache_resource
@@ -64,8 +66,53 @@ def ago(ts) -> str:
     return f"{s / 86400:.0f} days ago"
 
 
-def money(x) -> str:
-    return "-" if x is None else f"{x:,.2f}"
+def money(x, sign: bool = False) -> str:
+    if x is None:
+        return "–"
+    return f"{x:+,.2f}" if sign and abs(x) >= 0.005 else f"{x:,.2f}"
+
+
+def html(markup: str) -> None:
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+def section(title: str, note: str = "") -> None:
+    n = f'<span class="ql-note" style="margin-left:8px">{note}</span>' if note else ""
+    html(f'<div class="ql-section">{title}{n}</div>')
+
+
+# Table columns: friendly names and number formats (Tabler tables: quiet headers, aligned numbers).
+COLS = {
+    "symbol": st.column_config.TextColumn("Symbol"), "side": st.column_config.TextColumn("Side"),
+    "status": st.column_config.TextColumn("Status"), "type": st.column_config.TextColumn("Type"),
+    "entry": st.column_config.NumberColumn("Limit", format="%.5f"),
+    "fill": st.column_config.NumberColumn("Fill", format="%.5f"),
+    "stop": st.column_config.NumberColumn("Stop", format="%.5f"),
+    "targets": st.column_config.TextColumn("Targets"),
+    "qty": st.column_config.NumberColumn("Size", format="%,.0f"),
+    "open_qty": st.column_config.NumberColumn("Open size", format="%,.0f"),
+    "risk": st.column_config.NumberColumn("Risk", format="%,.2f"),
+    "tag": st.column_config.TextColumn("Setup"), "created": st.column_config.TextColumn("Sent"),
+    "updated": st.column_config.TextColumn("Updated"), "source": st.column_config.TextColumn("Source"),
+    "client_id": st.column_config.TextColumn("Order id"),
+    "entry_price": st.column_config.NumberColumn("Entry", format="%.5f"),
+    "exit_price": st.column_config.NumberColumn("Exit", format="%.5f"),
+    "gross_pnl": st.column_config.NumberColumn("Gross", format="%,.2f"),
+    "fees": st.column_config.NumberColumn("Fees", format="%,.2f"),
+    "net_pnl": st.column_config.NumberColumn("Net P&L", format="%+,.2f"),
+    "exit_reason": st.column_config.TextColumn("Exit"), "closed": st.column_config.TextColumn("Closed"),
+    "ts": st.column_config.TextColumn("Time"), "level": st.column_config.TextColumn("Level"),
+    "kind": st.column_config.TextColumn("Event"), "details": st.column_config.TextColumn("Details", width="large"),
+    "bar_ts": st.column_config.TextColumn("Bar"), "close": st.column_config.NumberColumn("Close", format="%.5f"),
+    "signal": st.column_config.TextColumn("Signal"), "state": st.column_config.TextColumn("State"),
+    "regime": st.column_config.TextColumn("Regime"), "reason": st.column_config.TextColumn("Reason", width="medium"),
+    "family": st.column_config.TextColumn("Filter"),
+}
+
+
+def table(df: pd.DataFrame, cols, height=None) -> None:
+    st.dataframe(with_local_times(df[[c for c in cols if c in df]], TZ), hide_index=True, width="stretch",
+                 column_config=COLS, height=height or "auto")
 
 
 def with_local_times(df: pd.DataFrame, tz: str, cols=("ts", "closed", "bar_ts")) -> pd.DataFrame:
@@ -85,36 +132,116 @@ def bot_status(db: Path, bot: str, runs) -> dict:
     state = kv.get("fsm_state", "unknown")
     here = any(r.running and r.db == db.name and bot in r.symbols for r in runs)
     if here:
-        where = "running (started here)"
+        where = ("Running here", P["up"])
     elif state in D.ACTIVE_STATES:
-        where = "active elsewhere, or crashed"
+        where = ("Running elsewhere?", P["warn"])
     else:
-        where = "not running"
+        where = ("Not running", P["muted"])
     return {"kv": kv, "state": state, "last": last, "where": where, "here": here}
 
 
 # ================================================================ sidebar
-st.sidebar.title("📈 Quant Lab bots")
-st.sidebar.caption(f"Folder: `{WORKDIR}`")
-dbs = D.find_state_dbs(WORKDIR)
-db_names = [p.name for p in dbs] or ["forex_state.db"]
-db_name = st.sidebar.selectbox("State database", db_names,
-                               help="forex_state.db for the forex bot, futures_state.db for futures")
+with st.sidebar:
+    html('<div class="ql-eyebrow">Quant Lab</div><div class="ql-title">Bot dashboard</div>'
+         f'<div class="ql-sub">{escape(str(WORKDIR))}</div>')
+    st.divider()
+    dbs = D.find_state_dbs(WORKDIR)
+    db_names = [p.name for p in dbs] or ["forex_state.db"]
+    db_name = st.selectbox("State database", db_names,
+                           help="forex_state.db = OANDA practice, forex_paper.db / forex_synthetic.db = "
+                                "paper, futures_state.db = IB")
+    VIEWS = {D.VIEW_BROKER: "Broker", D.VIEW_PAPER: "Paper", D.VIEW_ALL: "All"}
+    VIEW = st.segmented_control("Results", list(VIEWS), format_func=VIEWS.get, default=D.VIEW_BROKER,
+                                help="Every order and trade is tagged with where it ran. Paper and "
+                                     "synthetic replays are hidden by default so they can't distort "
+                                     "broker results.") or D.VIEW_BROKER
+    TZ = st.selectbox("Times in", ["Europe/London", "UTC", "America/New_York", "America/Chicago"])
+    REFRESH = st.select_slider("Auto-refresh", options=[0, 5, 10, 30, 60], value=10,
+                               format_func=lambda s: "off" if s == 0 else f"{s}s")
+    st.divider()
+    html('<div class="ql-note">Read-only: the dashboard never writes a bot\'s database, except the '
+         'paper clean-up, which backs it up first.</div>')
 DB = WORKDIR / db_name
-TZ = st.sidebar.selectbox("Show times in", ["Europe/London", "UTC", "America/New_York", "America/Chicago"])
-REFRESH = st.sidebar.select_slider("Auto-refresh", options=[0, 5, 10, 30, 60], value=10,
-                                   format_func=lambda s: "off" if s == 0 else f"every {s}s")
-VIEWS = {D.VIEW_BROKER: "Broker only (OANDA / IB)", D.VIEW_PAPER: "Paper and synthetic only", D.VIEW_ALL: "Everything"}
-VIEW = st.sidebar.radio("Results to show", list(VIEWS), format_func=VIEWS.get,
-                        help="Every order and trade is tagged with where it ran. Paper and synthetic "
-                             "replays are hidden by default so they can't distort broker results.")
-st.sidebar.caption("The dashboard only *reads* the database (except the clean-up button, which "
-                   "backs it up first), so it is safe to leave open while bots run.")
 
 tab_mon, tab_ctl, tab_rep = st.tabs(["Monitor", "Control", "Reports"])
 
 
 # ================================================================ monitor
+def bot_card(bot: str, s: dict, m: dict, n_open: int) -> None:
+    kv = s["kv"]
+    label, colour = s["where"]
+    with st.container(key=f"card_bot_{bot}"):
+        html(f'<div class="ql-row"><span class="ql-bot">{escape(bot)}</span>{T.state_badge(P, s["state"])}</div>'
+             f'<div class="ql-meta" style="margin-top:4px">{T.dot(colour)}{label} · last event {ago(s["last"])}</div>'
+             '<div class="ql-grid">'
+             + T.kpi("Net P&L", money(m["net_pnl"], True), cls=T.signed_class(m["net_pnl"]), small=True)
+             + T.kpi("Today", money(m["today_pnl"], True), cls=T.signed_class(m["today_pnl"]), small=True)
+             + T.kpi("Trades", f"{m['trades']}", "win rate " + ("–" if m["win_rate"] is None else f"{m['win_rate']:.0%}"), small=True)
+             + T.kpi("Open", f"{n_open}", f"last bar {local(kv.get('last_bar_ts'), TZ)[:12]}", small=True)
+             + "</div>")
+        if kv.get("lock_reason"):
+            html(f'<div style="margin-top:10px">{T.badge(P, "warning", "Entries locked: " + str(kv["lock_reason"]))}</div>')
+        if s["state"] == "halted":
+            html(f'<div style="margin-top:10px">{T.badge(P, "danger", "Halted: needs a human, see Problems")}</div>')
+
+
+def equity_chart(eq: pd.DataFrame):
+    last = float(eq["equity"].iloc[-1])
+    colour = P["up"] if last >= 0 else P["down"]
+    x_top = alt.X("closed:T", title=None, axis=alt.Axis(labels=False, grid=True))
+    x_bot = alt.X("closed:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0, tickCount="day"))
+    area = alt.Chart(eq).mark_line(color=colour, strokeWidth=2, interpolate="step-after").encode(
+        x=x_top,
+        y=alt.Y("equity:Q", title=None, axis=alt.Axis(format=",.0f")),
+        tooltip=[alt.Tooltip("closed:T", title="Closed", format="%d %b %H:%M"),
+                 alt.Tooltip("equity:Q", title="Cumulative P&L", format=",.2f")])
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=P["muted"], strokeDash=[3, 3], opacity=.6).encode(y="y:Q")
+    dd = alt.Chart(eq).mark_area(color=P["down"], opacity=0.3, interpolate="step-after").encode(
+        x=x_bot,
+        y=alt.Y("drawdown:Q", title=None, axis=alt.Axis(format=",.0f", tickCount=3)),
+        tooltip=[alt.Tooltip("drawdown:Q", title="Drawdown", format=",.2f")])
+    return T.chart_config(alt.vconcat((zero + area).properties(height=215), dd.properties(height=60),
+                                      spacing=4).resolve_scale(x="shared"), P)
+
+
+def price_chart(b: pd.DataFrame):
+    x = alt.X("bar_ts:T", title=None, axis=alt.Axis(format="%H:%M", labelAngle=0))
+    line = alt.Chart(b).mark_line(color=P["primary"], strokeWidth=1.6).encode(
+        x=x, y=alt.Y("close:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(format=".5f")),
+        tooltip=[alt.Tooltip("bar_ts:T", title="Bar", format="%d %b %H:%M"), "close:Q", "signal:N", "regime:N"])
+    sig = b[b["signal"].fillna("hold") != "hold"]
+    marks = alt.Chart(sig).mark_point(size=150, filled=True, opacity=1, stroke=P["card"], strokeWidth=1.5).encode(
+        x=x, y="close:Q",
+        color=alt.Color("signal:N", scale=alt.Scale(
+            domain=["enter_long", "enter_short", "exit", "modify"],
+            range=[P["up"], P["down"], P["muted"], P["warn"]])),
+        shape=alt.Shape("signal:N", scale=alt.Scale(
+            domain=["enter_long", "enter_short", "exit", "modify"],
+            range=["triangle-up", "triangle-down", "square", "diamond"]), legend=None),
+        tooltip=[alt.Tooltip("bar_ts:T", title="Bar", format="%d %b %H:%M"), "close:Q", "signal:N"])
+    return T.chart_config((line + marks).properties(height=318), P)
+
+
+def blocked_panel(bot: str) -> None:
+    bl = D.blocked_entries(DB, bot)
+    if bl.empty:
+        st.caption("No blocked signals. When a strategy wants to trade and a session window, breaker or "
+                   "macro filter says no, it is listed here with the reason.")
+        return
+    counts = bl.groupby("reason").size().reset_index(name="n").sort_values("n", ascending=False)
+    chart = alt.Chart(counts).mark_bar(color=P["warn"], cornerRadiusEnd=3, size=16).encode(
+        x=alt.X("n:Q", title=None, axis=alt.Axis(tickMinStep=1, format="d")),
+        y=alt.Y("reason:N", title=None, sort="-x", axis=alt.Axis(labelLimit=320, labelOverlap=False)),
+        tooltip=[alt.Tooltip("reason:N", title="Reason"), alt.Tooltip("n:Q", title="Blocked")])
+    left, right = st.columns([5, 7], gap="large")
+    with left:
+        html(f'<div class="ql-eyebrow">Why signals were blocked · {len(bl)} total</div>')
+        st.altair_chart(T.chart_config(chart.properties(height=max(90, 30 * len(counts))), P), width="stretch")
+    with right:
+        html('<div class="ql-eyebrow">Most recent</div>')
+        table(bl, ["ts", "reason", "signal", "tag"], height=260)
+
+
 @st.fragment(run_every=REFRESH or None)
 def monitor() -> None:
     bots = D.list_bots(DB)
@@ -123,128 +250,119 @@ def monitor() -> None:
                 "(or `python run_forex_bot.py` in a terminal) and it will appear here.")
         return
     runs = manager().runs()
-    st.caption(f"Updated {datetime.now().strftime('%H:%M:%S')} · showing {VIEWS[VIEW].lower()}")
+    statuses, trades, opens = {}, {}, {}
+    for bot in bots:
+        statuses[bot] = bot_status(DB, bot, runs)
+        trades[bot] = D.in_view(D.trades(DB, bot), VIEW)
+        opens[bot] = D.in_view(D.open_positions(DB, bot), VIEW)
+
+    # ---- header + portfolio strip: one dominant number
+    all_t = pd.concat([t for t in trades.values() if not t.empty]) if any(not t.empty for t in trades.values()) else trades[bots[0]]
+    first = statuses[bots[0]]["kv"]
+    day = pd.Timestamp(first["trading_day"], tz="UTC") if first.get("trading_day") else None
+    tot = D.summary(all_t.sort_values("closed") if not all_t.empty else all_t, day)
+    n_open = sum(int((o["status"] == "open").sum()) for o in opens.values() if not o.empty)
+    html(f'<div class="ql-eyebrow">{escape(db_name)} · {VIEWS[VIEW].lower()} results</div>'
+         f'<div class="ql-row"><div class="ql-title">Monitor</div>'
+         f'<div class="ql-meta">Updated {datetime.now().strftime("%H:%M:%S")}</div></div>')
+    with st.container(key="card_portfolio"):
+        c = st.columns([3, 2, 2, 2, 2])
+        c[0].html(T.kpi("Net P&L, all bots", money(tot["net_pnl"], True), f"after {money(tot['fees'])} fees",
+                        T.signed_class(tot["net_pnl"]), hero=True))
+        c[1].html(T.kpi("Today", money(tot["today_pnl"], True), "since the trading day began",
+                        T.signed_class(tot["today_pnl"])))
+        c[2].html(T.kpi("Closed trades", f"{tot['trades']}", "win rate " +
+                        ("–" if tot["win_rate"] is None else f"{tot['win_rate']:.0%}")))
+        c[3].html(T.kpi("Profit factor", "–" if tot["profit_factor"] is None else f"{tot['profit_factor']:.2f}",
+                        "wins ÷ losses, >1 makes money"))
+        c[4].html(T.kpi("Open positions", f"{n_open}", f"{len(bots)} bot{'s' if len(bots) != 1 else ''}"))
 
     # ---- one card per bot
-    cols = st.columns(min(len(bots), 4))
-    statuses = {}
+    st.write("")
+    per_row = min(len(bots), 3)
+    cols = st.columns(per_row)
     for i, bot in enumerate(bots):
-        s = statuses[bot] = bot_status(DB, bot, runs)
-        t = D.in_view(D.trades(DB, bot), VIEW)
-        day_start = pd.Timestamp(s["kv"]["trading_day"], tz="UTC") if s["kv"].get("trading_day") else None
-        m = D.summary(t, day_start)
-        with cols[i % len(cols)].container(border=True):
-            st.markdown(f"**{bot}** {STATE_ICON.get(s['state'], '❔')} `{s['state']}`")
-            st.caption(f"{s['where']} · last event {ago(s['last'])}")
-            a, b = st.columns(2)
-            a.metric("Net P&L", money(m["net_pnl"]))
-            b.metric("Trades", m["trades"],
-                     help="closed trades recorded in the database")
-            if s["kv"].get("lock_reason"):
-                st.error(f"Entries locked: {s['kv']['lock_reason']}")
-            if s["state"] == "halted":
-                st.error("Halted: needs a human. Read Problems below.")
+        kv = statuses[bot]["kv"]
+        ds = pd.Timestamp(kv["trading_day"], tz="UTC") if kv.get("trading_day") else None
+        with cols[i % per_row]:
+            bot_card(bot, statuses[bot], D.summary(trades[bot], ds),
+                     int((opens[bot]["status"] == "open").sum()) if not opens[bot].empty else 0)
 
-    bot = st.selectbox("Bot details", bots, key="mon_bot")
-    s = statuses[bot]
-    kv = s["kv"]
-    t = D.in_view(D.trades(DB, bot), VIEW)
-    day_start = pd.Timestamp(kv["trading_day"], tz="UTC") if kv.get("trading_day") else None
-    m = D.summary(t, day_start)
-
-    c = st.columns(6)
-    c[0].metric("Today's P&L", money(m["today_pnl"]), help="closed trades since the trading day began")
-    c[1].metric("Net P&L", money(m["net_pnl"]), help="sum of net_pnl over closed trades (after fees)")
-    c[2].metric("Win rate", "-" if m["win_rate"] is None else f"{m['win_rate']:.0%}")
-    c[3].metric("Profit factor", "-" if m["profit_factor"] is None else f"{m['profit_factor']:.2f}",
-                help="gross wins / gross losses; above 1 makes money")
-    c[4].metric("Loss streak", kv.get("loss_streak", 0))
-    c[5].metric("Bars seen", kv.get("bars_seen", 0), help=f"last bar {local(kv.get('last_bar_ts'), TZ)}")
-    extra = []
-    if kv.get("day_start_equity"):
-        extra.append(f"trading day {kv.get('trading_day')} started at equity {money(kv['day_start_equity'])}")
-    paper = D.paper_accounts(WORKDIR, DB).get(bot)
-    if paper:
-        extra.append(f"paper balance {money(paper['balance'])}, last close {paper['last_close']}")
-    if extra:
-        st.caption(" · ".join(extra))
-
-    st.subheader("Open positions and working orders")
-    pos = D.in_view(D.open_positions(DB, bot), VIEW)
-    if pos.empty:
-        st.write("Flat: nothing open.")
-    else:
-        st.dataframe(with_local_times(pos.drop(columns=["bot"]), TZ), hide_index=True,
-                     width="stretch")
-
-    left, right = st.columns(2)
-    with left:
-        st.subheader("Equity curve (closed trades)")
+    # ---- detail for one bot
+    st.write("")
+    bot = st.segmented_control("Bot", bots, default=bots[0], key="mon_bot") or bots[0]
+    s, t, kv = statuses[bot], trades[bot], statuses[bot]["kv"]
+    left, right = st.columns(2, gap="medium")
+    with left, st.container(key="card_equity"):
+        section("Equity", "cumulative net P&L of closed trades, drawdown below")
         eq = D.equity_curve(t)
         if eq.empty:
-            st.write("No closed trades yet.")
+            st.caption("No closed trades yet.")
         else:
-            base = alt.Chart(eq).encode(x=alt.X("closed:T", title=None))
-            line = base.mark_line(point=True).encode(
-                y=alt.Y("equity:Q", title="cumulative net P&L"),
-                tooltip=["closed:T", alt.Tooltip("equity:Q", format=",.2f")])
-            dd = base.mark_area(opacity=0.25, color="#d62728").encode(
-                y=alt.Y("drawdown:Q", title="drawdown"),
-                tooltip=[alt.Tooltip("drawdown:Q", format=",.2f")])
-            st.altair_chart(line, width="stretch")
-            st.altair_chart(dd.properties(height=120), width="stretch")
-    with right:
-        st.subheader("Recent bars and signals")
+            st.altair_chart(equity_chart(eq), width="stretch")
+    with right, st.container(key="card_price"):
+        section("Price and signals", "▲ long · ▼ short · ■ exit")
         b = D.bars(DB, bot)
         if b.empty:
-            st.write("No per-bar log yet. Live runs log one line per closed bar "
-                     "(after PR #9); replays on synthetic data do not.")
+            st.caption("No per-bar log yet. Live runs write one line per closed bar; synthetic replays don't.")
         else:
-            price = alt.Chart(b).mark_line().encode(
-                x=alt.X("bar_ts:T", title=None), y=alt.Y("close:Q", scale=alt.Scale(zero=False)),
-                tooltip=["bar_ts:T", "close:Q", "signal:N", "state:N"])
-            sig = b[b["signal"].fillna("hold") != "hold"]
-            marks = alt.Chart(sig).mark_point(size=90, filled=True).encode(
-                x="bar_ts:T", y="close:Q", color=alt.Color("signal:N"),
-                tooltip=["bar_ts:T", "close:Q", "signal:N"])
-            st.altair_chart(price + marks, width="stretch")
-            st.dataframe(with_local_times(b.iloc[::-1].head(50), TZ), hide_index=True,
-                         width="stretch", height=220)
+            st.altair_chart(price_chart(b.tail(200)), width="stretch")
 
-    st.subheader("Orders")
-    o = D.in_view(D.orders(DB, bot), VIEW)
-    if o.empty:
-        st.write("No orders sent yet.")
-    else:
-        st.dataframe(with_local_times(o.drop(columns=["bot"]), TZ), hide_index=True, width="stretch")
+    with st.container(key="card_tables"):
+        pos, o = opens[bot], D.in_view(D.orders(DB, bot), VIEW)
+        bl_n = len(D.blocked_entries(DB, bot))
+        p = hide_other_view(D.problems(DB, bot))
+        tabs = st.tabs([f"Positions ({len(pos)})", f"Blocked signals ({bl_n})", f"Orders ({len(o)})",
+                        f"Trades ({len(t)})", f"Problems ({len(p)})", "Bars", "Event log"])
+        with tabs[0]:
+            if pos.empty:
+                st.caption("Flat: nothing open.")
+            else:
+                table(pos, ["side", "status", "fill", "stop", "targets", "open_qty", "risk", "tag", "created", "source", "client_id"])
+        with tabs[1]:
+            blocked_panel(bot)
+        with tabs[2]:
+            if o.empty:
+                st.caption("No orders sent yet.")
+            else:
+                table(o, ["created", "side", "status", "type", "fill", "stop", "targets", "qty", "risk", "tag", "source", "client_id"])
+        with tabs[3]:
+            if t.empty:
+                st.caption("No closed trades yet.")
+            else:
+                table(t.iloc[::-1], ["closed", "side", "qty", "entry_price", "exit_price", "net_pnl", "fees",
+                                     "exit_reason", "tag", "source"])
+        with tabs[4]:
+            if p.empty:
+                st.caption("Nothing recorded.")
+            else:
+                table(p, ["ts", "level", "kind", "details"])
+        with tabs[5]:
+            b = D.bars(DB, bot)
+            if b.empty:
+                st.caption("No per-bar log yet.")
+            else:
+                table(b.iloc[::-1].head(200), ["bar_ts", "close", "signal", "regime", "state", "entries_blocked"])
+        with tabs[6]:
+            kinds = st.multiselect("Only these events", sorted(set(D.events(DB, bot, limit=2000)["kind"])),
+                                   key="ev_kinds")
+            ev = hide_other_view(D.events(DB, bot, kinds=kinds or None, limit=500))
+            table(ev, ["ts", "level", "kind", "details"])
 
-    st.subheader("Problems: rejections, blocks and warnings")
-    p = hide_other_view(D.problems(DB, bot))
-    if p.empty:
-        st.success("None recorded.")
-    else:
-        st.dataframe(with_local_times(p[["ts", "level", "kind", "details"]], TZ), hide_index=True,
-                     width="stretch")
-
-    st.subheader("Closed trades")
-    if t.empty:
-        st.write("None yet.")
-    else:
-        st.dataframe(with_local_times(t.iloc[::-1].drop(columns=["bot"]), TZ), hide_index=True,
-                     width="stretch")
+    extra = []
+    if kv.get("day_start_equity"):
+        extra.append(f"Trading day {kv.get('trading_day')} began at equity {money(kv['day_start_equity'])}")
+    paper = D.paper_accounts(WORKDIR, DB).get(bot)
+    if paper:
+        extra.append(f"paper balance {money(paper['balance'])}")
+    extra.append(f"loss streak {kv.get('loss_streak', 0)}, {kv.get('bars_seen', 0)} bars seen")
+    st.caption(" · ".join(extra))
 
     if st.session_state.get("cleared"):
         st.success(st.session_state["cleared"])
     paper_ids = D.paper_results(DB, bot)
     if paper_ids:
         cleanup(bot, len(paper_ids))
-
-    with st.expander("Full event log"):
-        kinds = st.multiselect("Only these events", sorted(
-            set(D.events(DB, bot, limit=2000)["kind"])), key="ev_kinds")
-        ev = hide_other_view(D.events(DB, bot, kinds=kinds or None, limit=500))
-        st.dataframe(with_local_times(ev[["ts", "level", "kind", "details"]], TZ), hide_index=True,
-                     width="stretch")
 
 
 def hide_other_view(ev: pd.DataFrame) -> pd.DataFrame:
@@ -263,7 +381,7 @@ def hide_other_view(ev: pd.DataFrame) -> pd.DataFrame:
 
 
 def cleanup(bot: str, n: int) -> None:
-    with st.expander(f"🧹 Clear old paper and synthetic results ({n} finished orders)"):
+    with st.expander(f"Clear old paper and synthetic results ({n} finished orders)", icon=":material/delete_sweep:"):
         st.write(f"Deletes {bot}'s **finished** paper and synthetic-replay orders from `{db_name}`, "
                  "with their fills, trades and events. Broker (OANDA / IB) results, open orders and "
                  "anything of unknown origin are never touched. A full backup of the file is saved "
@@ -299,7 +417,7 @@ def start_ui(cmd_fn, key: str) -> None:
                    "running in a terminal. Two copies would trade twice. If it crashed or you "
                    "closed that terminal, tick the box; the bot will reconcile with the broker on start.")
         ok = st.checkbox("It is not running anywhere else", key=f"{key}_force")
-    if st.button("▶ Start", key=f"{key}_start", type="primary", disabled=not ok):
+    if st.button("Start", key=f"{key}_start", type="primary", disabled=not ok, icon=":material/play_arrow:"):
         try:
             run = manager().start(cmd)
             st.toast(f"Started {run.label} (pid {run.pid})")
@@ -311,18 +429,22 @@ def start_ui(cmd_fn, key: str) -> None:
 def runs_panel() -> None:
     mgr = manager()
     runs = mgr.runs()
-    st.subheader("Bots started from here")
+    section("Bots started from here")
     if not runs:
-        st.write("None yet.")
+        st.caption("None yet.")
         return
     for r in runs:
-        with st.container(border=True):
-            a, b, c = st.columns([5, 2, 2])
-            a.markdown(f"{'🟢 running' if r.running else '⚫ stopped'} · **{r.label}** · pid {r.pid}")
-            a.caption(f"`{r.command}` · started {local(r.started, TZ)}"
-                      + (f" · stopped {local(r.stopped, TZ)}" if r.stopped else "")
-                      + (f" · exit code {r.exit_code}" if r.exit_code is not None else ""))
-            if r.running and b.button("■ Stop", key=f"stop_{r.id}"):
+        with st.container(key=f"card_run_{r.id}"):
+            a, b, c = st.columns([6, 1.4, 1.6], vertical_alignment="center")
+            status = T.badge(P, "success", "Running") if r.running else T.badge(
+                P, "neutral" if not r.exit_code else "danger",
+                "Stopped" if not r.exit_code else f"Exited ({r.exit_code})")
+            a.html(f'<div class="ql-row" style="justify-content:flex-start;gap:10px">'
+                   f'<span class="ql-bot">{escape(r.label)}</span>{status}</div>'
+                   f'<div class="ql-meta" style="margin-top:4px">started {local(r.started, TZ)}'
+                   + (f" · stopped {local(r.stopped, TZ)}" if r.stopped else "") + f" · pid {r.pid}</div>"
+                   f'<div class="ql-meta"><code>{escape(r.command)}</code></div>')
+            if r.running and b.button("Stop", key=f"stop_{r.id}", icon=":material/stop:"):
                 with st.spinner("Stopping (like Ctrl+C)..."):
                     mgr.stop(r.id)
                 st.rerun()
@@ -337,12 +459,14 @@ def runs_panel() -> None:
 
 
 with tab_ctl:
-    st.caption("Starts the same scripts you run in a terminal, in this folder, so they read "
-               "`.env` themselves. Stop works like Ctrl+C: open positions keep their stop orders "
-               "at the broker. The real-money server (`--live`) is deliberately not available here.")
-    fx, fu = st.columns(2)
-    with fx.container(border=True):
-        st.subheader("Forex bot")
+    html('<div class="ql-eyebrow">Start and stop</div><div class="ql-title">Control</div>'
+         '<div class="ql-sub">Runs the same scripts you use in a terminal, in this folder, so they read '
+         '<code>.env</code> themselves. Stop works like Ctrl+C: open positions keep their stop orders at '
+         'the broker. The real-money server (<code>--live</code>) is not available here.</div>')
+    st.write("")
+    fx, fu = st.columns(2, gap="medium")
+    with fx, st.container(key="card_fx"):
+        section("Forex bot", "OANDA")
         pairs = st.text_input("Pairs (comma separated)", "EUR_USD", key="fx_pairs")
         f1, f2 = st.columns(2)
         fx_strat = f1.selectbox("Strategy", FOREX_STRATEGIES, index=FOREX_STRATEGIES.index("hybrid"),
@@ -362,8 +486,8 @@ with tab_ctl:
         if broker == "oanda":
             st.info("Sends real orders to your OANDA **practice** account.")
         start_ui(lambda: forex_command(pairs, fx_strat, broker, data, gran, fx_days, fx_bal, fx_db), "fx")
-    with fu.container(border=True):
-        st.subheader("Futures bot")
+    with fu, st.container(key="card_fu"):
+        section("Futures bot", "CME micros")
         g1, g2, g3 = st.columns(3)
         fu_sym = g1.selectbox("Symbol", FUTURES_SYMBOLS, key="fu_sym")
         fu_strat = g2.selectbox("Strategy", FUTURES_STRATEGIES, key="fu_strat")
@@ -383,7 +507,8 @@ with tab_ctl:
 
     runs_panel()
 
-    with st.expander("🛑 Kill switch: flatten, cancel and halt"):
+    st.write("")
+    with st.expander("Kill switch: flatten, cancel and halt", icon=":material/emergency_home:"):
         st.write("Stops the bot if it was started here, then runs the script with `--kill`: it "
                  "closes every position the bot holds at the broker, cancels its orders and puts it "
                  "in `halted`. Use it when something is wrong, not to end a normal session.")
@@ -410,6 +535,8 @@ with tab_ctl:
 
 # ================================================================ reports
 with tab_rep:
+    html('<div class="ql-eyebrow">Backtests</div><div class="ql-title">Reports</div>')
+    st.write("")
     reports = D.list_reports(WORKDIR)
     if not reports:
         st.info("No reports yet. Make one with "
@@ -419,11 +546,11 @@ with tab_rep:
         name = st.selectbox("Report", [p.name for p in reports],
                             format_func=lambda n: f"{n}  ({local(datetime.fromtimestamp((WORKDIR / 'reports' / n).stat().st_mtime, timezone.utc), TZ)})")
         path = WORKDIR / "reports" / name
-        html = path.read_text(encoding="utf-8", errors="replace")
-        st.download_button("Download to open in its own tab", html, file_name=name, mime="text/html")
+        report_html = path.read_text(encoding="utf-8", errors="replace")
+        st.download_button("Download to open in its own tab", report_html, file_name=name, mime="text/html")
         # Reports are files this project generated itself, so embedding them is safe.
         if hasattr(st, "iframe"):
             st.iframe(path, height=1100)
         else:                                   # Streamlit older than 1.5x
             import streamlit.components.v1 as components
-            components.html(html, height=1100, scrolling=True)
+            components.html(report_html, height=1100, scrolling=True)
