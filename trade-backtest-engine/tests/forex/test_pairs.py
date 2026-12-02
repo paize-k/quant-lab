@@ -82,3 +82,11 @@ def test_sessions():
 def test_risk_limits():
     r = ForexRiskLimits(per_currency_overrides={"JPY": 0.005})
     assert r.currency_cap("usd") == 0.01 and r.currency_cap("jpy") == 0.005
+
+
+def test_gold_spec_sizes_in_ounces():
+    xau = get_pair("XAU_USD")
+    assert xau.pip_size == 0.01 and xau.price_precision == 3 and xau.margin_rate == 0.05
+    # $100k * 0.5% risk with a $40 stop (4,000 pips of $0.01) = 12 oz after rounding down
+    assert xau.units_for_risk(100_000, 0.005, 4_000, "USD", 2_600.0) == 12
+    assert xau.pnl(2_600.0, 2_650.0, 10, 1) == pytest.approx(500.0)
