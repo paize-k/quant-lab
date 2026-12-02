@@ -41,7 +41,9 @@ def fetch(client, pair: str, gran: str, start: datetime) -> pd.DataFrame:
         frames.append(candles_from_oanda(data, gran))
         last_open = pd.Timestamp(candles[-1]["time"]).tz_convert("UTC").to_pydatetime()
         print(f"  {pair} {gran}: up to {last_open:%Y-%m-%d %H:%M} UTC", file=sys.stderr)
-        if len(candles) < PAGE or last_open <= cursor:
+        # OANDA can return slightly fewer than ``count`` (e.g. 4,999), so only
+        # stop when a page makes no progress or reaches the present.
+        if last_open <= cursor or last_open >= datetime.now(timezone.utc) - timedelta(hours=1):
             break
         cursor = last_open
         time.sleep(0.2)  # stay well under OANDA's rate limit

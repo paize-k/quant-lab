@@ -423,7 +423,11 @@ def auto_verdict(runs: List[TFRun], rows) -> str:
                      f"(Sharpe {r['Sharpe']:.2f}, max DD {r['Max DD %']:.1f}%, {r['Trades']:.0f} trades, "
                      f"costs {r['Cost per trade (R)']:.2f}R per trade).")
     others = [tr for tr in runs if tr is not base]
-    if others and wf(base) and all(wf(o) for o in others):
+    few = [tr.tf for tr in runs if (wf(tr) or rows[tr.variants["live"].label])["Trades"] < 30]
+    if few:
+        lines.append(f"Too few trades to judge ({', '.join(few)} under 30). Download more history "
+                     "(--days) before drawing conclusions.")
+    elif others and wf(base) and all(wf(o) for o in others):
         b = wf(base)
         better = [o.tf for o in others if wf(o)["Sharpe"] > b["Sharpe"] and wf(o)["Net P&L"] > b["Net P&L"]]
         if better:
