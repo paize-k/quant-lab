@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from quant_lab.core.live import StateStore
+from quant_lab.core.live import Fill, FillKind, StateStore
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard.processes import (
     FOREX_STRATEGIES, FUTURES_STRATEGIES, BotManager, CommandError, forex_command, futures_command,
@@ -30,10 +30,10 @@ def db(tmp_path):
     s = StateStore(path, "EUR_USD")
     s.set(fsm_state="in_position", trading_day="2026-12-01", loss_streak=1, bars_seen=40,
           last_bar_ts="2026-12-01T15:00:00+00:00")
-    s.db.execute("INSERT INTO brackets VALUES('EUR_USD-1','EUR_USD','EUR_USD',1,'market',NULL,1.09,"
+    s.db.execute("INSERT INTO brackets(client_id,bot,symbol,side,order_type,entry_price,stop,legs,open_legs,status,risk_money,fill_price,tag,created,updated) VALUES('EUR_USD-1','EUR_USD','EUR_USD',1,'market',NULL,1.09,"
                  "'[[1000, 1.11]]','[0]','open',50,1.1,'trend','2026-12-01T14:00:00+00:00',"
                  "'2026-12-01T14:15:00+00:00')")
-    s.db.execute("INSERT INTO brackets VALUES('EUR_USD-0','EUR_USD','EUR_USD',-1,'market',NULL,1.2,"
+    s.db.execute("INSERT INTO brackets(client_id,bot,symbol,side,order_type,entry_price,stop,legs,open_legs,status,risk_money,fill_price,tag,created,updated) VALUES('EUR_USD-0','EUR_USD','EUR_USD',-1,'market',NULL,1.2,"
                  "'[[1000, 1.0]]','[0]','rejected',50,NULL,'','2026-11-30T14:00:00+00:00',"
                  "'2026-11-30T14:00:00+00:00')")
     for i, pnl in enumerate([30.0, -10.0, 25.0]):
@@ -88,6 +88,7 @@ def test_positions_orders_problems_bars(db):
     assert list(pos["client_id"]) == ["EUR_USD-1"] and pos.loc[0, "side"] == "long"
     assert pos.loc[0, "open_qty"] == 1000 and pos.loc[0, "targets"] == "1.11"
     assert list(D.orders(db, "EUR_USD")["status"]) == ["open", "rejected"]
+    assert set(D.orders(db, "EUR_USD")["source"]) == {"unknown"}       # untagged, no fills
     kinds = set(D.problems(db, "EUR_USD")["kind"])
     assert kinds == {"order_rejected", "entry_blocked"}
     b = D.bars(db, "EUR_USD")
@@ -110,6 +111,11 @@ def test_paper_accounts_and_reports(tmp_path, db):
 # ------------------------------------------------------------- commands
 def test_forex_command():
     c = forex_command("eur_usd, GBP_USD", "hybrid", "oanda", "synthetic")
+    assert c.db == "forex_state.db"
+    assert forex_command(broker="paper", data="synthetic").db == "forex_synthetic.db"
+    assert forex_command(broker="paper", data="oanda").db == "forex_paper.db"
+    assert futures_command(broker="paper").db == "futures_paper.db"
+    assert futures_command(broker="ib").db == "futures_state.db"
     assert c.symbols == ["EUR_USD", "GBP_USD"]
     assert c.args[:6] == ["--pairs", "EUR_USD,GBP_USD", "--strategy", "hybrid", "--broker", "oanda"]
     assert "--data" in c.args and c.args[c.args.index("--data") + 1] == "oanda"   # never synthetic
@@ -213,3 +219,102 @@ def test_pretty_log():
             '"event": "fill", "price": 5000.25}\nTraceback (most recent call last):')
     assert pretty_log(line).splitlines() == ["20:55:09 INFO     fill price=5000.25",
                                              "Traceback (most recent call last):"]
+
+
+
+# ------------------------------------------------- sources and clean-up
+def _mixed_db(tmp_path):
+    """An OANDA practice trade, a paper replay trade (both tagged), plus the
+    untagged rows an older version wrote: one with an OANDA transaction id,
+    one paper fill, one unfilled replay order and one unfilled live order."""
+    path = tmp_path / "forex_state.db"
+    s = StateStore(path, "EUR_USD")
+    ins = ("INSERT INTO brackets(client_id,bot,symbol,side,order_type,stop,legs,open_legs,status,"
+           "risk_money,created,updated,source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    rows = [("EUR_USD-20261202T140000-5", "closed", "2026-12-02T14:00:05+00:00", "oanda-practice"),
+            ("EUR_USD-20260213T100000-9", "closed", "2026-12-02T20:50:00+00:00", "paper-synthetic"),
+            ("EUR_USD-20261201T100000-1", "closed", "2026-12-01T10:00:03+00:00", None),   # OANDA fill
+            ("EUR_USD-20260212T100000-2", "closed", "2026-12-02T20:49:00+00:00", None),   # paper fill
+            ("EUR_USD-20260211T100000-3", "cancelled", "2026-12-02T20:48:00+00:00", None),  # replay, no fill
+            ("EUR_USD-20261202T150000-4", "rejected", "2026-12-02T15:00:02+00:00", None),   # live, no fill
+            ("EUR_USD-20260210T100000-7", "open", "2026-12-02T20:47:00+00:00", "paper-synthetic")]
+    for cid, status, created, src in rows:
+        s.db.execute(ins, (cid, "EUR_USD", "EUR_USD", 1, "market", 1.0, "[[1000, 1.2]]", "[0]", status, 10,
+                           created, created, src))
+    t = datetime(2026, 12, 1, tzinfo=UTC)
+    s.add_fill(Fill("EUR_USD-20261201T100000-1", None, FillKind.ENTRY, 1, 1000, 1.08, t, 0.0, "4711"))
+    s.add_fill(Fill("EUR_USD-20260212T100000-2", None, FillKind.ENTRY, 1, 1000, 1.08, t, 0.0, ""))
+    for cid, pnl, src in [("EUR_USD-20261202T140000-5", 12.0, "oanda-practice"),
+                          ("EUR_USD-20260213T100000-9", -800.0, "paper-synthetic"),
+                          ("EUR_USD-20261201T100000-1", 5.0, None),
+                          ("EUR_USD-20260212T100000-2", -30.0, None)]:
+        s.add_trade(client_id=cid, symbol="EUR_USD", side=1, qty=1000, entry_price=1.08, exit_price=1.09,
+                    gross_pnl=pnl, fees=0.0, net_pnl=pnl, exit_reason="target",
+                    closed="2026-12-02T10:00:00+00:00", tag="", source=src)
+        s.log_event("trade_closed", client_id=cid, net_pnl=pnl)
+    s.log_event("transition", old="flat", new="stopped")
+    s.close()
+    return path
+
+
+def test_classify_tagged_and_untagged_rows(tmp_path):
+    src = D.classify(_mixed_db(tmp_path))
+    assert src["EUR_USD-20261202T140000-5"] == "oanda-practice"
+    assert src["EUR_USD-20260213T100000-9"] == "paper-synthetic"
+    assert src["EUR_USD-20261201T100000-1"] == "broker-untagged"
+    assert src["EUR_USD-20260212T100000-2"] == "paper-untagged"
+    assert src["EUR_USD-20260211T100000-3"] == "replay-untagged"
+    assert src["EUR_USD-20261202T150000-4"] == "unknown"
+
+
+def test_views_keep_paper_out_of_broker_results(tmp_path):
+    db = _mixed_db(tmp_path)
+    t = D.trades(db, "EUR_USD")
+    assert D.summary(D.in_view(t, D.VIEW_BROKER))["net_pnl"] == pytest.approx(17.0)
+    assert D.summary(D.in_view(t, D.VIEW_PAPER))["net_pnl"] == pytest.approx(-830.0)
+    assert len(D.in_view(t, D.VIEW_ALL)) == 4
+    broker_orders = D.in_view(D.orders(db, "EUR_USD"), D.VIEW_BROKER)
+    assert "EUR_USD-20261202T150000-4" in set(broker_orders["client_id"])   # unknown stays visible
+
+
+def test_clear_paper_results_backs_up_and_never_touches_broker_rows(tmp_path):
+    db = _mixed_db(tmp_path)
+    assert sorted(D.paper_results(db)) == ["EUR_USD-20260211T100000-3", "EUR_USD-20260212T100000-2",
+                                           "EUR_USD-20260213T100000-9"]       # not the open one
+    res = D.clear_paper_results(db, "EUR_USD")
+    assert (res["orders"], res["trades"], res["fills"], res["events"]) == (3, 2, 1, 2)
+    left = set(D.orders(db)["client_id"])
+    assert left == {"EUR_USD-20261202T140000-5", "EUR_USD-20261201T100000-1",
+                    "EUR_USD-20261202T150000-4", "EUR_USD-20260210T100000-7"}
+    assert D.summary(D.trades(db))["net_pnl"] == pytest.approx(17.0)
+    assert len(D.events(db, kinds=["transition"])) == 1                  # unrelated events kept
+    backup = Path(res["backup"])
+    assert backup.exists() and len(D.trades(backup)) == 4                 # full copy before deleting
+    assert D.clear_paper_results(db)["orders"] == 0                       # nothing left to clear
+
+
+def test_store_upgrades_old_files_and_tags_rows(tmp_path):
+    path = tmp_path / "old.db"
+    con = sqlite3.connect(path)
+    con.executescript("CREATE TABLE trades (client_id TEXT PRIMARY KEY, bot TEXT NOT NULL, symbol TEXT NOT NULL, "
+                      "side INTEGER NOT NULL, qty REAL NOT NULL, entry_price REAL, exit_price REAL, "
+                      "gross_pnl REAL NOT NULL, fees REAL NOT NULL, net_pnl REAL NOT NULL, exit_reason TEXT, "
+                      "closed TEXT NOT NULL, tag TEXT);")
+    con.close()
+    s = StateStore(path, "EUR_USD", source="oanda-practice")
+    s.add_trade(client_id="x", symbol="EUR_USD", side=1, qty=1, entry_price=1, exit_price=1, gross_pnl=0,
+                fees=0, net_pnl=0, exit_reason="", closed="2026-12-02T00:00:00+00:00", tag="")
+    assert s.trades()[0]["source"] == "oanda-practice"
+    assert s.for_bot("GBP_USD").source == "oanda-practice"
+    s.close()
+
+
+def test_db_defaults_match_the_scripts():
+    sys.path.insert(0, str(ROOT))
+    import run_forex_bot
+    import run_futures_bot
+    from quant_lab.dashboard.processes import FOREX_DBS, FUTURES_DBS
+    for (broker, data), db in FOREX_DBS.items():
+        assert run_forex_bot.MODES[(broker, data, False)][0] == db
+    assert FUTURES_DBS["paper"] == run_futures_bot.PAPER_DB
+    assert FUTURES_DBS["ib"] == run_futures_bot.DEFAULT_DB

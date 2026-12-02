@@ -18,7 +18,8 @@ Emergency stop (flatten this bot's positions, cancel orders, halt):
 
     python run_futures_bot.py --symbol MES --broker ib --kill
 
-State is kept in futures_state.db. Alerts go to the webhook URL in the
+State is kept in futures_state.db (IB/Rithmic) or futures_paper.db (paper),
+so paper results never mix with a broker's. Alerts go to the webhook URL in the
 environment variable named by --webhook-env (default QL_WEBHOOK_URL).
 """
 
@@ -36,6 +37,8 @@ from quant_lab.core.env import load_env  # noqa: E402
 from quant_lab.core.live import ReplayFeed  # noqa: E402
 from quant_lab.futures.config import get_contract  # noqa: E402
 from quant_lab.futures.execution import DEFAULT_DB, build_futures_bot  # noqa: E402
+
+PAPER_DB = "futures_paper.db"   # paper runs never share a file with a real broker
 from quant_lab.futures.strategies import (  # noqa: E402
     FuturesHybrid, OpeningRangeBreakout, TrendMomentum, VWAPReversion,
 )
@@ -55,7 +58,8 @@ def main(argv=None) -> int:
     ap.add_argument("--bar-minutes", type=int, default=5)
     ap.add_argument("--warmup-bars", type=int, default=300)
     ap.add_argument("--balance", type=float, default=100_000.0, help="paper starting balance")
-    ap.add_argument("--db", default=DEFAULT_DB)
+    ap.add_argument("--db", default=None,
+                    help=f"state file (default {DEFAULT_DB} for ib/rithmic, {PAPER_DB} for paper)")
     ap.add_argument("--ib-host", default="127.0.0.1")
     ap.add_argument("--ib-port", type=int, default=4002)
     ap.add_argument("--ib-client-id", type=int, default=17)
@@ -64,6 +68,9 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     load_env()  # secrets from .env (see .env.example); terminal values win
 
+    a.db = a.db or (PAPER_DB if a.broker == "paper" else DEFAULT_DB)
+    source = (f"paper-{'synthetic' if a.data == 'synthetic' else 'csv'}" if a.broker == "paper"
+              else f"{a.broker}-paper")    # IB/Rithmic paper accounts; no live mode yet
     spec = get_contract(a.symbol)
     broker = None
     if a.broker == "ib":
@@ -76,11 +83,12 @@ def main(argv=None) -> int:
                                     initial_balance=a.balance, webhook_url=os.environ.get(a.webhook_env),
                                     max_bar_age=None if a.broker == "paper" else
                                     timedelta(minutes=2 * a.bar_minutes),
-                                    log_bars=a.broker != "paper")
+                                    log_bars=a.broker != "paper", source=source)
     if a.kill:
         bot.start()
         bot.kill_switch("manual kill switch")
         return 0
+    bot.report("run_config", source=source, broker=a.broker, data=a.data, strategy=a.strategy, db=a.db)
 
     if a.broker != "paper":
         # A real account always trades on live bars from the same connection.

@@ -47,6 +47,7 @@ def build_forex_bot(
     bot_name: Optional[str] = None,
     max_bar_age: Optional[timedelta] = None,
     log_bars: bool = False,
+    source: Optional[str] = None,
 ) -> Tuple[LiveBot, BrokerAdapter]:
     """Returns ``(bot, broker)``. Pass one ``StateStore`` as ``db_path`` to
     several bots so the exposure cap sees all pairs."""
@@ -54,7 +55,9 @@ def build_forex_bot(
     model = forex_model(pair, limits, rates, news_windows)
     broker = broker or PaperBroker(model, initial_balance, currency=pair.account_currency)
     name = bot_name or pair.symbol
-    store = db_path.for_bot(name) if isinstance(db_path, StateStore) else StateStore(db_path, name)
+    store = db_path.for_bot(name) if isinstance(db_path, StateStore) else StateStore(db_path, name, source)
+    if source:
+        store.source = source
     cfg = BotConfig(
         name=name, symbol=pair.symbol, risk_per_trade=limits.risk_per_trade,
         scale_out=ScaleOutRule(1.5, 0.5, 0.0) if scale_out else None,

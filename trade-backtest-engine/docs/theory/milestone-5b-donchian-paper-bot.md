@@ -214,7 +214,8 @@ consistency with the backtest instead.)
    the four CSVs. Check the next US jobs report and FOMC date in
    `calendar.csv`.
 5. Dashboard: start the bot on paper first
-   (`--broker paper --data oanda`, orders simulated on live prices) and look
-   at the new table before using the practice account.
+   (`--broker paper --data oanda`, orders simulated on live prices, database
+   `forex_donchian_paper.db`) and look at the new table before using the
+   practice account.
 6. Tests: `python -m pytest tests/forex/test_macro_live.py -q` (9 tests,
    including a full paper run where every entry is blacked out).

@@ -43,6 +43,12 @@ FOREX_BROKERS = ("paper", "oanda")
 FUTURES_BROKERS = ("paper", "ib", "rithmic")
 FUTURES_SYMBOLS = ("MES", "MNQ", "MGC", "6E")
 GRANULARITIES = ("M1", "M5", "M15", "M30", "H1", "H4", "D")
+# Default state file per mode: must match MODES in run_forex_bot.py and the
+# defaults in run_futures_bot.py (a test checks). Paper never shares a file
+# with a broker, so its results and its bot state can't mix with real ones.
+FOREX_DBS = {("oanda", "oanda"): "forex_state.db", ("paper", "oanda"): "forex_paper.db",
+             ("paper", "synthetic"): "forex_synthetic.db"}
+FUTURES_DBS = {"paper": "futures_paper.db", "ib": "futures_state.db", "rithmic": "futures_state.db"}
 _PAIR = re.compile(r"^[A-Z]{3}_[A-Z]{3}$")
 
 
@@ -94,7 +100,7 @@ def _db_name(db: str) -> str:
 
 def forex_command(pairs: str = "EUR_USD", strategy: str = "hybrid", broker: str = "paper",
                   data: str = "synthetic", granularity: str = "M15", days: int = 30,
-                  balance: float = 100_000.0, db: str = "forex_state.db", kill: bool = False) -> BotCommand:
+                  balance: float = 100_000.0, db: Optional[str] = None, kill: bool = False) -> BotCommand:
     syms = _parse_pairs(pairs)
     _check(strategy, FOREX_STRATEGIES, "strategy")
     _check(broker, FOREX_BROKERS, "broker")
@@ -104,7 +110,10 @@ def forex_command(pairs: str = "EUR_USD", strategy: str = "hybrid", broker: str 
         data = "oanda"                    # a real account always trades live prices
     if strategy == "donchian":            # its own candles and database unless chosen otherwise
         granularity = "H4" if granularity == "M15" else granularity
-        db = "forex_donchian.db" if db == "forex_state.db" else db
+        mode_db = FOREX_DBS[(broker, data)]
+        db = db or ("forex_donchian.db" if mode_db == "forex_state.db"
+                    else mode_db.replace("forex_", "forex_donchian_", 1))
+    db = db or FOREX_DBS[(broker, data)]
     args = ["--pairs", ",".join(syms), "--strategy", strategy, "--broker", broker, "--data", data,
             "--granularity", granularity, "--db", _db_name(db)]
     if data == "synthetic":
@@ -118,10 +127,11 @@ def forex_command(pairs: str = "EUR_USD", strategy: str = "hybrid", broker: str 
 
 def futures_command(symbol: str = "MES", strategy: str = "hybrid", broker: str = "paper",
                     days: int = 20, bar_minutes: int = 5, balance: float = 100_000.0,
-                    db: str = "futures_state.db", ib_port: int = 4002, kill: bool = False) -> BotCommand:
+                    db: Optional[str] = None, ib_port: int = 4002, kill: bool = False) -> BotCommand:
     _check(symbol, FUTURES_SYMBOLS, "symbol")
     _check(strategy, FUTURES_STRATEGIES, "strategy")
     _check(broker, FUTURES_BROKERS, "broker")
+    db = db or FUTURES_DBS[broker]
     args = ["--symbol", symbol, "--strategy", strategy, "--broker", broker,
             "--bar-minutes", str(int(bar_minutes)), "--db", _db_name(db)]
     if broker == "paper":

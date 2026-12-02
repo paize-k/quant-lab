@@ -7,11 +7,20 @@ state. Each function opens a fresh connection and closes it, so a refresh
 always sees the latest committed rows.
 
 The tables are described in ``quant_lab/core/live/store.py``.
+
+**Where a result came from.** Every order and trade is tagged with a
+``source`` (``oanda-practice``, ``paper-synthetic``...). Rows written before
+that tag existed are classified from evidence, see ``classify``. The page
+shows broker results by default so a paper replay can't distort them, and
+``clear_paper_results`` removes old paper rows (after a backup), never broker
+ones. That function is the *only* place the dashboard writes.
 """
 
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
@@ -28,6 +37,11 @@ REJECTION_KINDS = ("order_rejected", "entry_rejected", "entry_blocked", "entry_e
                    "reconcile_missing_fills", "reconcile_dropped_unsent", "unknown_fill",
                    "macro_warning")
 PROBLEM_LEVELS = ("warning", "error", "critical")
+# Result views offered on the page.
+VIEW_BROKER, VIEW_PAPER, VIEW_ALL = "broker", "paper", "all"
+_BROKER_PREFIXES = ("oanda", "ib", "rithmic", "broker")
+_CID_TS = re.compile(r"-(\d{8}T\d{6})-\d+$")
+
 # Bot states in which a bot is (or was, if it crashed) attached to a broker.
 ACTIVE_STATES = ("starting", "reconciling", "flat", "entry_pending", "in_position", "exiting")
 
@@ -94,6 +108,88 @@ def last_activity(db: PathLike, bot: str) -> Optional[datetime]:
     return _parse_ts(r[0]["ts"]) if r else None
 
 
+# ----------------------------------------------------------------- sources
+def source_group(source: Optional[str]) -> str:
+    """``broker``, ``paper`` or ``unknown``."""
+    s = source.lower() if isinstance(source, str) else ""
+    if s.startswith("paper") or s.startswith("replay"):
+        return VIEW_PAPER
+    if s.startswith(_BROKER_PREFIXES):
+        return VIEW_BROKER
+    return "unknown"
+
+
+def _bar_ts_from_client_id(cid: str) -> Optional[datetime]:
+    m = _CID_TS.search(cid or "")
+    if not m:
+        return None
+    return datetime.strptime(m.group(1), "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+
+
+def classify(db: PathLike) -> Dict[str, str]:
+    """``client_id -> source`` for every bracket.
+
+    Tagged rows use their tag. Untagged (older) rows are judged on evidence:
+
+    1. a fill carrying a broker transaction id (OANDA and IB set one, the
+       paper broker never does) -> ``broker-untagged``;
+    2. fills without one -> ``paper-untagged``;
+    3. no fills, but the bar in the order id is over a day older than the
+       time the order was written: only a replay of old or synthetic bars
+       does that -> ``replay-untagged``;
+    4. otherwise ``unknown``. Unknown rows are shown with broker results (it
+       is safer to show too much than to hide a real rejection) and are
+       never deleted.
+    """
+    rows = _rows(db, """
+        SELECT b.client_id, b.created, b.source AS tag,
+               (SELECT COUNT(*) FROM fills f WHERE f.client_id=b.client_id) AS n_fills,
+               (SELECT COUNT(*) FROM fills f WHERE f.client_id=b.client_id
+                    AND f.broker_id IS NOT NULL AND f.broker_id != '') AS n_broker
+        FROM brackets b""")
+    if not rows:   # very old file without the source column
+        rows = _rows(db, """
+            SELECT b.client_id, b.created, NULL AS tag,
+                   (SELECT COUNT(*) FROM fills f WHERE f.client_id=b.client_id) AS n_fills,
+                   (SELECT COUNT(*) FROM fills f WHERE f.client_id=b.client_id
+                        AND f.broker_id IS NOT NULL AND f.broker_id != '') AS n_broker
+            FROM brackets b""")
+    out = {}
+    for r in rows:
+        if r["tag"]:
+            out[r["client_id"]] = r["tag"]
+        elif r["n_broker"]:
+            out[r["client_id"]] = "broker-untagged"
+        elif r["n_fills"]:
+            out[r["client_id"]] = "paper-untagged"
+        else:
+            bar_ts, created = _bar_ts_from_client_id(r["client_id"]), _parse_ts(r["created"])
+            old_bar = bar_ts and created and abs((created - bar_ts).total_seconds()) > 86_400
+            out[r["client_id"]] = "replay-untagged" if old_bar else "unknown"
+    return out
+
+
+def in_view(df: pd.DataFrame, view: str) -> pd.DataFrame:
+    """Rows of ``df`` (which has a ``source`` column) that belong to ``view``.
+    The broker view also keeps ``unknown`` rows."""
+    if view == VIEW_ALL or df.empty or "source" not in df:
+        return df
+    groups = df["source"].map(source_group)
+    keep = groups.isin([VIEW_BROKER, "unknown"]) if view == VIEW_BROKER else groups == VIEW_PAPER
+    return df[keep].reset_index(drop=True)
+
+
+def _with_sources(df: pd.DataFrame, db: PathLike) -> pd.DataFrame:
+    if df.empty:
+        df["source"] = pd.Series(dtype=object)
+        return df
+    known = classify(db)
+    tagged = df["source"] if "source" in df else pd.Series([None] * len(df), index=df.index)
+    df["source"] = [t if isinstance(t, str) and t else known.get(c, "unknown")
+                    for t, c in zip(tagged, df["client_id"])]
+    return df
+
+
 # ------------------------------------------------------------------ trades
 def trades(db: PathLike, bot: Optional[str] = None) -> pd.DataFrame:
     q, args = "SELECT * FROM trades", []
@@ -102,8 +198,9 @@ def trades(db: PathLike, bot: Optional[str] = None) -> pd.DataFrame:
         args.append(bot)
     df = pd.DataFrame(_rows(db, q + " ORDER BY closed", args))
     if df.empty:
-        return pd.DataFrame(columns=["bot", "symbol", "side", "qty", "entry_price", "exit_price",
-                                     "gross_pnl", "fees", "net_pnl", "exit_reason", "closed", "tag"])
+        return pd.DataFrame(columns=["bot", "client_id", "symbol", "side", "qty", "entry_price", "exit_price",
+                                     "gross_pnl", "fees", "net_pnl", "exit_reason", "closed", "tag", "source"])
+    df = _with_sources(df, db)
     df["closed"] = pd.to_datetime(df["closed"], utc=True, format="ISO8601")
     df["side"] = df["side"].map({1: "long", -1: "short"}).fillna(df["side"])
     return df
@@ -150,6 +247,7 @@ def _bracket_frame(rows: List[Dict[str, Any]]) -> pd.DataFrame:
             "stop": r["stop"], "targets": ", ".join(f"{t:g}" if t is not None else "none" for _, t in legs),
             "qty": sum(q for q, _ in legs), "open_qty": sum(legs[i][0] for i in open_legs),
             "risk": r["risk_money"], "tag": r["tag"], "created": r["created"], "updated": r["updated"],
+            "source": r.get("source"),
         })
     return pd.DataFrame(out)
 
@@ -161,7 +259,7 @@ def open_positions(db: PathLike, bot: Optional[str] = None) -> pd.DataFrame:
     if bot:
         q += " AND bot=?"
         args.append(bot)
-    return _bracket_frame(_rows(db, q + " ORDER BY created", args))
+    return _with_sources(_bracket_frame(_rows(db, q + " ORDER BY created", args)), db)
 
 
 def orders(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.DataFrame:
@@ -170,7 +268,7 @@ def orders(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.Data
     if bot:
         q += " WHERE bot=?"
         args.append(bot)
-    return _bracket_frame(_rows(db, q + " ORDER BY created DESC LIMIT ?", [*args, limit]))
+    return _with_sources(_bracket_frame(_rows(db, q + " ORDER BY created DESC LIMIT ?", [*args, limit])), db)
 
 
 # ------------------------------------------------------------------ events
@@ -269,3 +367,58 @@ def list_reports(folder: PathLike) -> List[Path]:
     if not r.is_dir():
         return []
     return sorted(r.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+# ----------------------------------------------------------- cleaning up
+def paper_results(db: PathLike, bot: Optional[str] = None) -> List[str]:
+    """Client ids of *finished* paper/replay orders: the rows
+    ``clear_paper_results`` would delete. Open ones and broker or unknown
+    ones are never included."""
+    src = classify(db)
+    q, args = "SELECT client_id FROM brackets WHERE status NOT IN ('pending','open','closing')", []
+    if bot:
+        q += " AND bot=?"
+        args.append(bot)
+    return [r["client_id"] for r in _rows(db, q, args) if source_group(src.get(r["client_id"])) == VIEW_PAPER]
+
+
+def clear_paper_results(db: PathLike, bot: Optional[str] = None,
+                        backup_dir: Optional[PathLike] = None) -> Dict[str, Any]:
+    """Delete finished paper/synthetic orders, their fills, trades and events.
+
+    A full copy of the file is saved first (``<name>.<time>.bak`` next to it,
+    restorable by renaming it back), then everything is deleted in one
+    transaction, so it either all happens or none of it does. Broker rows and
+    rows of unknown origin are never touched, nor is the bot's own state
+    (``kv``). Safe while a bot is running: SQLite serialises the write, and
+    the bot never looks at finished orders again."""
+    path = Path(db)
+    ids = paper_results(path, bot)
+    if not ids:
+        return {"orders": 0, "trades": 0, "fills": 0, "events": 0, "backup": None}
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = Path(backup_dir or path.parent) / f"{path.name}.{stamp}.bak"
+    src = sqlite3.connect(str(path), timeout=10)
+    try:
+        with closing(sqlite3.connect(str(backup))) as dst:
+            src.backup(dst)                            # consistent copy, even with WAL
+        counts = {}
+        src.execute("BEGIN IMMEDIATE")
+        try:
+            src.execute("CREATE TEMP TABLE gone(client_id TEXT PRIMARY KEY)")
+            src.executemany("INSERT INTO gone VALUES(?)", [(i,) for i in ids])
+            counts["events"] = src.execute(
+                "DELETE FROM events WHERE json_extract(data, '$.client_id') IN (SELECT client_id FROM gone)"
+            ).rowcount
+            counts["fills"] = src.execute("DELETE FROM fills WHERE client_id IN (SELECT client_id FROM gone)").rowcount
+            counts["trades"] = src.execute("DELETE FROM trades WHERE client_id IN (SELECT client_id FROM gone)").rowcount
+            counts["orders"] = src.execute(
+                "DELETE FROM brackets WHERE client_id IN (SELECT client_id FROM gone)").rowcount
+            src.execute("COMMIT")
+        except Exception:
+            src.execute("ROLLBACK")
+            raise
+    finally:
+        src.close()
+    counts["backup"] = str(backup)
+    return counts
