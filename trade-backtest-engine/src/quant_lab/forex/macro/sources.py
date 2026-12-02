@@ -2,7 +2,6 @@
 
 All sources are free and need no API key:
 
-* **FRED** (St. Louis Fed) CSV downloads: short-term interest rates.
 * **ALFRED** (FRED's archive of past data vintages): the list of dates each
   US statistic was *published* (a new vintage appears on every release day),
   which gives exact historical release dates for jobs, CPI, retail sales
@@ -16,7 +15,6 @@ The parsers are separate from the downloads so tests can feed them saved text.
 
 from __future__ import annotations
 
-import io
 import json
 import re
 import time as _time
@@ -52,20 +50,7 @@ def http_get(url: str, timeout: float = 120.0, retries: int = 3) -> str:
     raise RuntimeError(f"GET {url} failed: {last}")
 
 
-# ------------------------------------------------------------------ FRED ----
-def parse_fred_csv(text: str) -> pd.Series:
-    df = pd.read_csv(io.StringIO(text))
-    col = df.columns[1]
-    s = pd.to_numeric(df[col], errors="coerce")
-    s.index = pd.to_datetime(df[df.columns[0]])
-    s.name = col
-    return s.dropna()
-
-
-def fred_series(series_id: str) -> pd.Series:
-    return parse_fred_csv(http_get(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"))
-
-
+# ---------------------------------------------------------------- ALFRED ----
 def parse_alfred_vintages(html: str) -> List[date]:
     m = re.search(r'name="form\[selected_vintage_dates\]\[\]"[^>]*>(.*?)</select>', html, re.S)
     if not m:

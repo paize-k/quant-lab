@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Do macro and event filters improve the forex strategies? An honest test.
 
-    python fetch_macro_data.py     # once: calendar, rates, COT into data/macro
+    python fetch_macro_data.py     # once: calendar and COT into data/macro
     python macro_lab.py            # writes reports/macro_filters.html
 
 For each strategy family from strategy_lab.py the *same* grid of settings is
@@ -30,14 +30,15 @@ from strategy_lab.py. Two more checks answer "did the filter help?":
   Sharpe is charged for every combination tried. If filters really help, this
   should beat the unfiltered walk-forward.
 
-The momentum portfolios now include carry (interest earned or paid on each
-position, from the point-in-time rate history, minus a 0.5%/yr broker
-markup), which strategy_lab.py could not do without rate data.
+The daily portfolios (momentum and the carry trade) run exactly as in
+strategy_lab.py, carry included; the filters zero any position they reject
+before it is traded.
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import html
 import sys
 import time as _time
@@ -67,12 +68,11 @@ from quant_lab.forex.macro import (  # noqa: E402
     dxy_from_closes, mask_weights,
 )
 from quant_lab.forex.macro.dxy import dxy_trend  # noqa: E402
-from quant_lab.forex.momentum import TRADING_DAYS, daily_panel, tsmom, xsmom  # noqa: E402
+from quant_lab.forex.momentum import TRADING_DAYS, carry_trade, daily_panel, tsmom, xsmom  # noqa: E402
 from quant_lab.forex.strategies import DonchianTrend, ForexHybrid, RangeReversion  # noqa: E402
 from strategy_lab import BLURBS, EQ0, MAJORS, RATES, Family, _daily, _label, analyse, ann_sharpe, grade, scaled  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-BROKER_MARKUP = 0.5   # % per year charged on top of the rate differential, either side
 VARIANTS = ["none", "events", "events+flatten", "carry", "dxy", "cot", "all"]
 VARIANT_LABEL = {
     "none": "No filter", "events": "News blackout (±60 min)", "events+flatten": "News blackout + flatten before",
@@ -121,6 +121,14 @@ def _avg_family(fams: List[Family], name: str, blurb: str) -> Family:
     return out
 
 
+NO_SWAPS = False   # --no-swaps: zero the fixed swap table in event-driven backtests
+
+
+def _pair_spec(p: str):
+    spec = get_pair(p)
+    return dataclasses.replace(spec, swap_long_per_100k=0.0, swap_short_per_100k=0.0) if NO_SWAPS else spec
+
+
 def event_family(name, blurb, cls, grid, gran, pairs, data_dir, macro: Macro, minutes: int) -> Result:
     res = Result(name, blurb)
     bars = {}
@@ -140,7 +148,7 @@ def event_family(name, blurb, cls, grid, gran, pairs, data_dir, macro: Macro, mi
             pnl, costs, n_tr, years = [], 0.0, 0, 0.0
             for p, b in bars.items():
                 strat = MacroFiltered(cls(**params), filters, pair=p)
-                r = run_backtest(strat, b, get_pair(p), EQ0, rates=RATES)
+                r = run_backtest(strat, b, _pair_spec(p), EQ0, rates=RATES)
                 seen += strat.entries_seen
                 blocked += sum(strat.blocked.values())
                 pnl.append(_daily(r.equity))
@@ -153,39 +161,55 @@ def event_family(name, blurb, cls, grid, gran, pairs, data_dir, macro: Macro, mi
             fam.trades_per_year[lab] = n_tr / years
         return fam, (blocked / seen if seen else 0.0)
 
+    def total_trades(fam: Family) -> float:
+        return float(sum(fam.trades_per_year.values()))
+
     for v in VARIANTS:
         t0 = _time.time()
         fam, share = run(macro.filters(v, minutes))
         fam.name = f"{name} | {VARIANT_LABEL[v]}"
         res.variants[v], res.blocked[v] = fam, share
         if v != "none":
-            ctrl = [run([RandomFilter(share, seed=s)])[0] for s in CONTROL_SEEDS]
-            res.controls[v] = _avg_family(ctrl, f"{name} | random {share:.0%}", blurb)
-        print(f"  {name} [{v}]: {_time.time() - t0:.0f}s, {share:.0%} of entry signals blocked", file=sys.stderr)
+            res.controls[v] = matched_control(
+                lambda p, seed: run([RandomFilter(p, seed=seed, bucket_days=0 if v.startswith("events") else 21)])[0],
+                total_trades(res.variants["none"]), total_trades(fam), share, total_trades,
+                f"{name} | random control", blurb)
+        print(f"  {name} [{v}]: {_time.time() - t0:.0f}s, {share:.0%} of entry signals blocked, "
+              f"trades/yr {total_trades(fam):.0f} vs control {total_trades(res.controls.get(v, fam)):.0f}",
+              file=sys.stderr)
     return res
 
 
+def matched_control(run_random, base_trades: float, target_trades: float, p0: float, count, name, blurb) -> Family:
+    """Random-filter control tuned to remove as many *trades* as the real filter.
+
+    A random filter blocking a share p of signals does not remove a share p of
+    trades (strategies re-signal, positions block new signals), so p is
+    adjusted twice by the ratio of wanted to achieved trade reduction, then
+    three seeds are averaged."""
+    want = max(0.0, 1 - target_trades / base_trades) if base_trades else 0.0
+    p = min(max(p0, want, 0.01), 0.99)
+    for _ in range(2):
+        got = max(1e-6, 1 - count(run_random(p, 1)) / base_trades)
+        if abs(got - want) < 0.03:
+            break
+        p = min(max(p * want / got, 0.0), 0.99)
+    fams = [run_random(p, s) for s in CONTROL_SEEDS]
+    return _avg_family(fams, f"{name} ({p:.0%} of signals)", blurb)
+
+
 @contextmanager
-def masked_momentum(filters, rates: RateBook, store: dict):
-    """Run momentum.tsmom/xsmom with their target weights passed through the
-    filters, and add carry earned/paid on the held weights."""
+def masked_momentum(filters, store: dict):
+    """Run a momentum/carry portfolio with its target weights passed through
+    the filters before they are traded (carry, costs, everything else as in
+    quant_lab.forex.momentum)."""
     orig = momentum._run
 
-    def run(weights, rets, half_spread, rebalance):
+    def run(weights, *args, **kwargs):
         w_in = mask_weights(weights, filters) if filters else weights
         live = weights.fillna(0.0).ne(0.0)
         store["blocked"] = float((live & w_in.fillna(0.0).eq(0.0)).to_numpy().sum() / max(live.to_numpy().sum(), 1))
-        net, cost, turnover = orig(w_in, rets, half_spread, rebalance)
-        # weights actually held (same schedule logic as momentum._run)
-        w = w_in.copy()
-        keep = np.zeros(len(w), dtype=bool)
-        keep[::rebalance] = True
-        w[~keep] = np.nan
-        held = w.ffill().fillna(0.0).shift(1).fillna(0.0)
-        diff = rates.differential_frame(held.columns, held.index).reindex(columns=held.columns).fillna(0.0)
-        days = held.index.to_series().diff().dt.days.fillna(1).to_numpy()[:, None]
-        carry = ((held * diff.shift(1).fillna(0.0) - held.abs() * BROKER_MARKUP) / 100 * days / 365).sum(axis=1)
-        return net + carry, cost, turnover
+        return orig(w_in, *args, **kwargs)
 
     momentum._run = run
     try:
@@ -205,7 +229,7 @@ def vector_family(name, blurb, fn: Callable, grid, panel, macro: Macro) -> Resul
         shares = []
         for params in param_grid(grid):
             store: dict = {}
-            with masked_momentum(filters, macro.rates, store):
+            with masked_momentum(filters, store):
                 net, cost, turnover = fn(panel, **params)
             shares.append(store["blocked"])
             start = net.index[0] + pd.Timedelta(days=400)
@@ -372,11 +396,14 @@ drawdowns.</p>
 <li>The calendar holds US releases only (jobs, CPI, retail sales, GDP, FOMC). ECB, BoE, BoJ and other central banks
 are not in it yet, so EUR/JPY is never blocked and euro or sterling news is not avoided.</li>
 <li>CPI dates include the February seasonal-revision days, which block a few extra hours a year.</li>
-<li>Monthly rates (JPY, CHF, CAD, AUD) are month averages made usable the day after the month ends. A rate change
-mid-month shows up late, which errs safe.</li>
+<li>Rates are BIS monthly policy rates, usable from the start of the next month (as in strategy_lab.py). A rate
+change mid-month shows up late, which errs safe.</li>
 <li>COT reports are treated as usable one week after their Tuesday date, and later during the 2013, 2018-19 and
 2025 shutdowns.</li>
-<li>Event-driven strategies still use the fixed swap table for their own carry, as in strategy_lab.py.</li>
+<li>Event-driven strategies (Donchian, range reversion, hybrid) still book swaps from one fixed table (2026 broker
+rates) for the whole history, as in strategy_lab.py. Part of the carry filter's benefit there is avoiding those
+modelled swaps, which overstate costs in the low-rate years. Rerun with <code>--no-swaps</code> to see the effect without
+them (for Donchian the carry filter's gain roughly halves and stops being significant).</li>
 </ul>
 </main></body></html>"""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -384,14 +411,14 @@ mid-month shows up late, which errs safe.</li>
 
 
 def load_macro(macro_dir: Path, panel) -> Macro:
-    missing = [f for f in ("calendar.csv", "rates.csv", "cot_tff.csv") if not (macro_dir / f).exists()]
+    missing = [f for f in ("calendar.csv", "cot_tff.csv") if not (macro_dir / f).exists()]
     if missing:
         raise SystemExit(f"{missing} not in {macro_dir}. Run: python fetch_macro_data.py")
     if panel is None:
         raise SystemExit("need H4 candles for the majors (to build the dollar index)")
     dxy = dxy_from_closes(panel["close"])
     return Macro(EventCalendar.from_csv(macro_dir / "calendar.csv").filter(("high",)),
-                 RateBook.from_csv(macro_dir / "rates.csv"),
+                 RateBook.bis(),
                  CotBook.from_csv(macro_dir / "cot_tff.csv", lookback=156),
                  dxy_trend(dxy, 100))
 
@@ -400,9 +427,14 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(HERE / "data" / "oanda"))
     ap.add_argument("--macro-dir", default=str(HERE / "data" / "macro"))
-    ap.add_argument("--only", default="", help="comma list of: hybrid,donchian,range,tsmom,xsmom")
+    ap.add_argument("--only", default="", help="comma list of: hybrid,donchian,range,tsmom,xsmom,carry")
     ap.add_argument("--out", default=str(HERE / "reports" / "macro_filters.html"))
+    ap.add_argument("--no-swaps", action="store_true",
+                    help="zero the swap table for event-driven strategies (checks how much of the carry "
+                         "filter's effect is just avoiding modelled swaps)")
     a = ap.parse_args(argv)
+    global NO_SWAPS
+    NO_SWAPS = a.no_swaps
     d = Path(a.data_dir)
     only = {x.strip() for x in a.only.split(",") if x.strip()}
     want = lambda k: not only or k in only  # noqa: E731
@@ -419,6 +451,9 @@ def main(argv=None) -> int:
             f"rates for {', '.join(sorted(macro.rates.rates))}, COT for {', '.join(sorted(macro.cot.index))}.")
 
     results: List[Result] = []
+    if want("carry"):
+        results.append(vector_family("Carry trade (daily, 7 currencies)", BLURBS["carry"], carry_trade,
+                                     {"n": [1, 2], "rebalance": [5, 21], "mom_filter": [0, 63]}, panel, macro))
     if want("donchian"):
         results.append(event_family("Donchian trend following (4H, 7 pairs)", BLURBS["donchian"], DonchianTrend,
                                     {"entry_channel": [20, 55], "atr_stop": [2.0, 3.0], "signal_minutes": [240, 1440]},
@@ -432,10 +467,10 @@ def main(argv=None) -> int:
                                     {"adx_trend": [20.0, 26.0], "atr_pct_low": [0.4, 0.6]}, "M15", ["EUR_USD"],
                                     d, macro, 15))
     if want("tsmom"):
-        results.append(vector_family("Time-series momentum (daily, 7 pairs, with carry)", BLURBS["tsmom"], tsmom,
+        results.append(vector_family("Time-series momentum (daily, 7 pairs)", BLURBS["tsmom"], tsmom,
                                      {"lookback": [21, 63, 126, 252], "rebalance": [5, 21]}, panel, macro))
     if want("xsmom"):
-        results.append(vector_family("Cross-currency momentum (daily, with carry)", BLURBS["xsmom"], xsmom,
+        results.append(vector_family("Cross-currency momentum (daily, 7 currencies)", BLURBS["xsmom"], xsmom,
                                      {"lookback": [21, 63, 126, 252], "n": [1, 2]}, panel, macro))
     for res in results:
         analyse_result(res)

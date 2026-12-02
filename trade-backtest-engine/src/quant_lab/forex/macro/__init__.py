@@ -7,8 +7,8 @@ backtest from trading on information nobody had yet.
 
 * ``calendar``: scheduled high-impact releases (US jobs, CPI, retail sales,
   GDP, FOMC decisions) and a fast "is there news near this time?" check.
-* ``rates``: short-term interest rate per currency and pair differentials
-  (the carry you earn or pay for holding a position).
+* ``rates``: the project's BIS policy rates as a point-in-time lookup, and
+  pair differentials (the carry you earn or pay for holding a position).
 * ``cot``: CFTC Commitments of Traders positioning of leveraged funds in the
   currency futures, as a 0-1 "how crowded" index.
 * ``dxy``: the US dollar index rebuilt from the FX candles, and its trend.

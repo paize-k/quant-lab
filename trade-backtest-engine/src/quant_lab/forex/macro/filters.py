@@ -30,7 +30,7 @@ from __future__ import annotations
 import zlib
 from collections import Counter
 from datetime import datetime, timedelta
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, Sequence
 
 import numpy as np
 import pandas as pd
@@ -123,9 +123,11 @@ class RandomFilter(TradeFilter):
     nothing, simply because the strategy trades less (a losing strategy loses
     less). Comparing a real filter with a random one that blocks the *same
     share* of trades separates "the filter picks bad trades" from "the filter
-    just trades less". Decisions are a fixed hash of (seed, pair, time bucket),
-    so reruns are identical. ``bucket_days > 0`` makes a decision stick for
-    that many days, like a slow regime filter would.
+    just trades less". Decisions are a fixed hash of (seed, pair, side, time
+    bucket), so reruns are identical. ``bucket_days > 0`` makes a decision
+    stick for that many days, like a slow regime filter (carry, dollar trend,
+    COT) would; otherwise a blocked signal that fires again next bar would
+    usually get through and the control would hardly trade less.
     """
 
     def __init__(self, p: float, seed: int = 0, bucket_days: int = 0):
@@ -138,7 +140,7 @@ class RandomFilter(TradeFilter):
         key = pd.Timestamp(ts).value
         if self.bucket_days:
             key //= int(self.bucket_days * 86_400 * 1e9)
-        u = zlib.crc32(f"{self.seed}|{pair}|{key}".encode()) / 2**32
+        u = zlib.crc32(f"{self.seed}|{pair}|{side}|{key}".encode()) / 2**32
         return u >= self.p
 
 

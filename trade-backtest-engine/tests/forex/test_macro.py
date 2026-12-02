@@ -16,7 +16,6 @@ from quant_lab.forex.macro import sources
 from quant_lab.forex.macro.calendar import et_to_utc, fomc_events, us_release_events
 from quant_lab.forex.macro.cot import cot_index, report_available_at
 from quant_lab.forex.macro.dxy import dxy_trend
-from quant_lab.forex.macro.rates import available_at
 
 UTC = timezone.utc
 
@@ -42,23 +41,25 @@ def test_point_in_time_rejects_naive_index():
 
 
 # ------------------------------------------------------------------ rates --
-def test_rate_publication_lags():
-    daily = available_at(pd.DatetimeIndex(["2024-03-04"]), "daily")
-    monthly = available_at(pd.DatetimeIndex(["2024-03-01"]), "monthly")
-    assert daily[0] == pd.Timestamp("2024-03-06", tz="UTC")        # observed Mon, usable Wed
-    assert monthly[0] == pd.Timestamp("2024-04-02", tz="UTC")      # March average, usable 2 April
+def _book(usd, jpy):
+    """USD/JPY rates as BIS-style monthly values, each usable from the given time."""
+    return RateBook.from_wide(pd.DataFrame({"USD": usd, "JPY": jpy},
+                                           index=pd.DatetimeIndex([ts("2024-01-01"), ts("2024-07-01")])))
 
 
 def test_rate_differential_is_base_minus_quote_point_in_time():
-    obs = {"USD": pd.Series([5.0, 4.0], index=pd.DatetimeIndex(["2024-01-01", "2024-06-01"])),
-           "JPY": pd.Series([0.0], index=pd.DatetimeIndex(["2023-12-01"]))}
-    frame = RateBook.frame_from_observations({"USD": obs["USD"], "JPY": obs["JPY"]})
-    book = RateBook.from_frame(frame)
-    assert book.differential("USD_JPY", ts("2024-01-02")) is None       # USD 1 Jan not public until 3 Jan
-    assert book.differential("USD_JPY", ts("2024-01-03")) == pytest.approx(5.0)
-    assert book.differential("USD_JPY", ts("2024-06-02")) == pytest.approx(5.0)  # cut not public yet
-    assert book.differential("USD_JPY", ts("2024-06-03")) == pytest.approx(4.0)
-    assert book.differential("EUR_USD", ts("2024-06-03")) is None
+    book = _book([5.0, 4.0], [0.0, 0.0])
+    assert book.differential("USD_JPY", ts("2023-12-31")) is None
+    assert book.differential("USD_JPY", ts("2024-06-30")) == pytest.approx(5.0)
+    assert book.differential("USD_JPY", ts("2024-07-01")) == pytest.approx(4.0)
+    assert book.differential("EUR_USD", ts("2024-07-01")) is None
+
+
+def test_bis_rates_are_lagged_a_month():
+    book = RateBook.bis()
+    assert {"USD", "EUR", "JPY", "GBP", "CHF", "CAD", "AUD"} <= set(book.rates)
+    first = book.rates["USD"].series.index[0]
+    assert first.day == 1 and first > pd.Timestamp("2014-01-31", tz="UTC")   # Jan 2014 value usable 1 Feb
 
 
 # --------------------------------------------------------------- calendar --
@@ -107,11 +108,6 @@ def test_fomc_parsers_take_decision_day_and_skip_unscheduled():
 
 def test_alfred_vintages_are_release_dates():
     assert sources.parse_alfred_vintages(ALFRED) == [date(2024, 6, 7), date(2024, 7, 5)]
-
-
-def test_fred_csv_skips_missing_values():
-    s = sources.parse_fred_csv("observation_date,DFF\n2024-01-01,5.33\n2024-01-02,.\n2024-01-03,5.31\n")
-    assert list(s.values) == [5.33, 5.31]
 
 
 def test_tff_rows_map_contract_codes():
@@ -177,9 +173,7 @@ def test_event_filter_and_flatten():
 
 
 def test_carry_filter_blocks_paying_trades():
-    frame = RateBook.frame_from_observations({"USD": pd.Series([5.0], index=pd.DatetimeIndex(["2024-01-01"])),
-                                              "JPY": pd.Series([0.0], index=pd.DatetimeIndex(["2023-11-01"]))})
-    f = CarryFilter(RateBook.from_frame(frame), max_pay=0.0)
+    f = CarryFilter(_book([5.0, 5.0], [0.0, 0.0]), max_pay=0.0)
     t = ts("2024-02-01")
     assert f.allows("USD_JPY", 1, t) and not f.allows("USD_JPY", -1, t)
     assert f.allows("USD_JPY", -1, ts("2023-12-01"))        # rates unknown then: no opinion
