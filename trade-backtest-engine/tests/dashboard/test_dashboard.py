@@ -320,6 +320,19 @@ def test_db_defaults_match_the_scripts():
     assert FUTURES_DBS["ib"] == run_futures_bot.DEFAULT_DB
 
 
+def test_donchian_defaults_match_the_script():
+    sys.path.insert(0, str(ROOT))
+    import run_forex_bot
+    from quant_lab.dashboard.processes import DONCHIAN_PAIRS, FOREX_DBS, forex_command, forex_default_db
+    for strat in ("hybrid", "donchian"):
+        for (broker, data), mode_db in FOREX_DBS.items():
+            assert forex_default_db(strat, broker, data) == run_forex_bot.default_db(strat, mode_db)
+    cmd = forex_command(DONCHIAN_PAIRS, "donchian", broker="oanda")
+    assert cmd.db == "forex_donchian.db" and len(cmd.symbols) == 7
+    assert "--granularity H4" in " ".join(cmd.args) and "--strategy donchian" in " ".join(cmd.args)
+    assert forex_command(DONCHIAN_PAIRS, "donchian", broker="oanda", kill=True).db == "forex_donchian.db"
+
+
 def test_blocked_entries_group_reasons_by_family(tmp_path):
     s = StateStore(tmp_path / "b.db", "EUR_USD")
     s.log_event("entry_blocked", reason="macro: high-impact news (US NFP)", signal="enter_long")

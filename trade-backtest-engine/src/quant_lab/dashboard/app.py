@@ -29,7 +29,8 @@ from quant_lab.dashboard import data as D
 from quant_lab.dashboard import theme as T
 from quant_lab.dashboard.processes import (
     FOREX_DBS, FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_DBS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
-    BotManager, CommandError, forex_command, futures_command, pretty_log,
+    DONCHIAN_PAIRS, STRATEGY_GRANULARITY, BotManager, CommandError, forex_command, forex_default_db,
+    futures_command, pretty_log,
 )
 
 WORKDIR = Path(os.environ.get("QL_DASHBOARD_DIR") or Path(__file__).resolve().parents[3]).resolve()
@@ -468,23 +469,31 @@ with tab_ctl:
     fx, fu = st.columns(2, gap="medium")
     with fx, st.container(key="card_fx"):
         section("Forex bot", "OANDA")
-        pairs = st.text_input("Pairs (comma separated)", "EUR_USD", key="fx_pairs")
         f1, f2 = st.columns(2)
         fx_strat = f1.selectbox("Strategy", FOREX_STRATEGIES, index=FOREX_STRATEGIES.index("hybrid"),
-                                key="fx_strat")
+                                key="fx_strat", help="donchian = the H4 trend bot with macro filters, "
+                                                     "on its own OANDA sub-account and database")
         fx_mode = f2.selectbox("Mode", ["paper, synthetic data", "paper, live OANDA prices",
                                         "OANDA practice account"], key="fx_mode")
+        # widget keys include the strategy so its defaults (basket, H4, own database) load on switch
+        pairs = st.text_input("Pairs (comma separated)",
+                              DONCHIAN_PAIRS if fx_strat == "donchian" else "EUR_USD", key=f"fx_pairs_{fx_strat}")
         f3, f4, f5 = st.columns(3)
-        gran = f3.selectbox("Bar size", GRANULARITIES, index=GRANULARITIES.index("M15"), key="fx_gran")
+        g_def = STRATEGY_GRANULARITY.get(fx_strat, "M15")
+        gran = f3.selectbox("Bar size", GRANULARITIES, index=GRANULARITIES.index(g_def), key=f"fx_gran_{fx_strat}")
         fx_days = f4.number_input("Synthetic days", 1, 3650, 30, key="fx_days",
                                   disabled=fx_mode != "paper, synthetic data")
         fx_bal = f5.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fx_bal",
                                  disabled=fx_mode == "OANDA practice account")
         broker = "oanda" if fx_mode == "OANDA practice account" else "paper"
         data = "synthetic" if fx_mode == "paper, synthetic data" else "oanda"
-        fx_db = st.text_input("Database", FOREX_DBS[(broker, data)], key=f"fx_db_{broker}_{data}",
-                              help="each mode has its own file so paper results never mix with OANDA's")
-        if broker == "oanda":
+        fx_db = st.text_input("Database", forex_default_db(fx_strat, broker, data),
+                              key=f"fx_db_{fx_strat}_{broker}_{data}",
+                              help="each bot and mode has its own file so results never mix")
+        if broker == "oanda" and fx_strat == "donchian":
+            st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_DONCHIAN_ACCOUNT_ID` "
+                    "(set it in .env). Macro filters carry, DXY, COT and events are on.")
+        elif broker == "oanda":
             st.info("Sends real orders to your OANDA **practice** account.")
         start_ui(lambda: forex_command(pairs, fx_strat, broker, data, gran, fx_days, fx_bal, fx_db), "fx")
     with fu, st.container(key="card_fu"):
@@ -514,12 +523,15 @@ with tab_ctl:
                  "closes every position the bot holds at the broker, cancels its orders and puts it "
                  "in `halted`. Use it when something is wrong, not to end a normal session.")
         k1, k2 = st.columns(2)
-        kind = k1.radio("Bot", ["forex (OANDA practice)", "futures (IB Gateway)"], key="k_kind")
-        target = k2.text_input("Pair / symbol", "EUR_USD" if kind.startswith("forex") else "MES", key="k_sym")
+        kind = k1.radio("Bot", ["forex (OANDA practice)", "forex Donchian (OANDA practice)",
+                                "futures (IB Gateway)"], key="k_kind")
+        k_def = DONCHIAN_PAIRS if "Donchian" in kind else ("EUR_USD" if kind.startswith("forex") else "MES")
+        target = k2.text_input("Pairs / symbol", k_def, key=f"k_sym_{kind}")
         confirm = st.text_input("Type KILL to confirm", key="k_confirm")
         if st.button("Run kill switch", disabled=confirm != "KILL", type="primary"):
             try:
-                cmd = (forex_command(target, broker="oanda", kill=True) if kind.startswith("forex")
+                strat = "donchian" if "Donchian" in kind else "hybrid"
+                cmd = (forex_command(target, strat, broker="oanda", kill=True) if kind.startswith("forex")
                        else futures_command(target.upper(), broker="ib", kill=True))
             except CommandError as e:
                 st.error(str(e))
