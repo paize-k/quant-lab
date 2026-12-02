@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import time as _time
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional
 
 from quant_lab.core.engine import ScaleOutRule, quote
@@ -51,6 +52,9 @@ class BotConfig:
     scale_out: Optional[ScaleOutRule] = None
     breakers: BreakerConfig = BreakerConfig()
     entry_ttl_bars: int = 1          # matches the backtester: an entry lives for one bar
+    # Refuse to trade on a bar that closed longer ago than this (None = off).
+    # Live feeds set it to about two bar lengths; replays leave it off.
+    max_bar_age: Optional[timedelta] = None
 
 
 class LiveBot:
@@ -66,6 +70,7 @@ class LiveBot:
         self.state = StrategyState(equity=0.0)
         self.bars_seen = int(store.get("bars_seen", 0))
         self.last_bar: Optional[Bar] = None
+        self._stale_bar = False
 
     # ================================================================ life
     def _on_transition(self, old: BotState, new: BotState, reason: str) -> None:
@@ -156,7 +161,7 @@ class LiveBot:
                         break
                     sleep(poll_seconds)
                     continue
-                self.step(bar)
+                self.step(bar, now=feed.now())
                 n += 1
                 if max_bars is not None and n >= max_bars:
                     break
@@ -166,7 +171,7 @@ class LiveBot:
         if self.fsm.state is not BotState.HALTED:
             self.stop("feed finished" if feed.finished else "loop ended")
 
-    def step(self, bar: Bar) -> None:
+    def step(self, bar: Bar, now: Optional[datetime] = None) -> None:
         if self.fsm.state in (BotState.HALTED, BotState.STOPPED, BotState.STARTING, BotState.RECONCILING):
             return
         self.last_bar = bar
@@ -191,7 +196,15 @@ class LiveBot:
         self.state.position = pos
         self.state.push(bar, self.strategy.max_history)
         sig = self.strategy.on_bar(bar, self.state)
-        # 5. act
+        # 5. act, but never on an old bar: its prices are not the market's prices
+        age = (now - bar.ts) if now is not None else None
+        if self.cfg.max_bar_age is not None and age is not None and age > self.cfg.max_bar_age:
+            if not self._stale_bar:
+                self.report("stale_bar", "warning", bar_ts=bar.ts.isoformat(), now=now.isoformat(),
+                            note="bar is older than max_bar_age; no orders sent")
+            self._stale_bar = True
+            return
+        self._stale_bar = False
         self._act(sig, bar, acct.balance)
 
     # ============================================================== acting
@@ -242,7 +255,8 @@ class LiveBot:
         self.fsm.transition(BotState.ENTRY_PENDING, cid)
         try:
             self.broker.place_bracket(BracketRequest(cid, self.cfg.symbol, side, sig.order_type,
-                                                     sig.stop_loss, legs, sig.entry_price, sig.tag))
+                                                     sig.stop_loss, legs, sig.entry_price, sig.tag,
+                                                     ref_price=est))
         except BrokerError as e:
             self.store.update_bracket(cid, status="rejected")
             self.fsm.transition(BotState.FLAT, "broker rejected")
@@ -368,7 +382,7 @@ def run_together(pairs: List["tuple[LiveBot, DataFeed]"], poll_seconds: float = 
             bar = feed.next_bar()
             bot.breakers.check_feed(feed.now(), feed.last_update)
             if bar is not None:
-                bot.step(bar)
+                bot.step(bar, now=feed.now())
                 got = True
         loops += 1
         if max_loops is not None and loops >= max_loops:

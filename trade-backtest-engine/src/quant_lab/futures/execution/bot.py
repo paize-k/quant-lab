@@ -9,7 +9,7 @@ the -2% / 4-loss / 2s-stale-feed circuit breakers from ``FuturesRiskLimits``.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional, Tuple, Union
 
@@ -51,6 +51,7 @@ def build_futures_bot(
     scale_out: bool = True,
     webhook_url: Optional[str] = None,
     bot_name: Optional[str] = None,
+    max_bar_age: Optional[timedelta] = None,
 ) -> Tuple[LiveBot, BrokerAdapter]:
     """Returns ``(bot, broker)``. With ``broker=None`` you get a
     ``PaperBroker`` (feed its ``on_bar`` with each bar, see ``ReplayFeed``)."""
@@ -65,6 +66,7 @@ def build_futures_bot(
                                limits.breakeven_offset_ticks * spec.tick_size) if scale_out else None,
         breakers=BreakerConfig(limits.max_daily_loss, limits.max_consecutive_losses,
                                limits.stale_feed_seconds, day_tz=CHICAGO),
+        max_bar_age=max_bar_age,
     )
     reporter = Reporter(name, store, alerter=WebhookAlerter(webhook_url))
     return LiveBot(cfg, strategy, broker, model, store, reporter=reporter), broker
