@@ -1,0 +1,257 @@
+"""Read-only views of a bot's state file (``forex_state.db``, ``futures_state.db``).
+
+Everything here opens SQLite with ``mode=ro``: the dashboard can look while a
+bot is writing (the bot runs SQLite in WAL mode, which lets readers and one
+writer work at the same time), but it can never change or lock the bot's
+state. Each function opens a fresh connection and closes it, so a refresh
+always sees the latest committed rows.
+
+The tables are described in ``quant_lab/core/live/store.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Union
+
+import pandas as pd
+
+PathLike = Union[str, Path]
+
+# Events that mean "the bot wanted to trade and something said no".
+REJECTION_KINDS = ("order_rejected", "entry_rejected", "entry_blocked", "entry_expired",
+                   "stale_bar", "breaker", "breaker_trip", "kill_switch_error",
+                   "reconcile_missing_fills", "reconcile_dropped_unsent", "unknown_fill")
+PROBLEM_LEVELS = ("warning", "error", "critical")
+# Bot states in which a bot is (or was, if it crashed) attached to a broker.
+ACTIVE_STATES = ("starting", "reconciling", "flat", "entry_pending", "in_position", "exiting")
+
+
+def connect_ro(db: PathLike) -> Optional[sqlite3.Connection]:
+    """Open ``db`` read-only, or return None if it does not exist yet."""
+    p = Path(db)
+    if not p.is_file():
+        return None
+    con = sqlite3.connect(f"{p.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0,
+                          check_same_thread=False)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def _rows(db: PathLike, sql: str, args: Iterable[Any] = ()) -> List[Dict[str, Any]]:
+    con = connect_ro(db)
+    if con is None:
+        return []
+    with closing(con):
+        try:
+            return [dict(r) for r in con.execute(sql, tuple(args))]
+        except sqlite3.OperationalError:     # table not created yet
+            return []
+
+
+def find_state_dbs(folder: PathLike) -> List[Path]:
+    """Bot state files in ``folder``: ``*_state.db`` first, then other ``*.db``."""
+    f = Path(folder)
+    if not f.is_dir():
+        return []
+    named = sorted(f.glob("*_state.db"))
+    return named + sorted(p for p in f.glob("*.db") if p not in named)
+
+
+def list_bots(db: PathLike) -> List[str]:
+    """Bot names (one per instrument) that have ever recorded a state."""
+    return [r["bot"] for r in _rows(db, "SELECT DISTINCT bot FROM kv WHERE key='fsm_state' ORDER BY bot")]
+
+
+def kv(db: PathLike, bot: str) -> Dict[str, Any]:
+    out = {}
+    for r in _rows(db, "SELECT key, value FROM kv WHERE bot=?", (bot,)):
+        try:
+            out[r["key"]] = json.loads(r["value"])
+        except (TypeError, ValueError):
+            out[r["key"]] = r["value"]
+    return out
+
+
+def _parse_ts(s: Optional[str]) -> Optional[datetime]:
+    if not s:
+        return None
+    try:
+        ts = datetime.fromisoformat(str(s))
+    except ValueError:
+        return None
+    return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
+def last_activity(db: PathLike, bot: str) -> Optional[datetime]:
+    """Time of the bot's most recent event (its heartbeat)."""
+    r = _rows(db, "SELECT ts FROM events WHERE bot=? ORDER BY id DESC LIMIT 1", (bot,))
+    return _parse_ts(r[0]["ts"]) if r else None
+
+
+# ------------------------------------------------------------------ trades
+def trades(db: PathLike, bot: Optional[str] = None) -> pd.DataFrame:
+    q, args = "SELECT * FROM trades", []
+    if bot:
+        q += " WHERE bot=?"
+        args.append(bot)
+    df = pd.DataFrame(_rows(db, q + " ORDER BY closed", args))
+    if df.empty:
+        return pd.DataFrame(columns=["bot", "symbol", "side", "qty", "entry_price", "exit_price",
+                                     "gross_pnl", "fees", "net_pnl", "exit_reason", "closed", "tag"])
+    df["closed"] = pd.to_datetime(df["closed"], utc=True, format="ISO8601")
+    df["side"] = df["side"].map({1: "long", -1: "short"}).fillna(df["side"])
+    return df
+
+
+def equity_curve(trades_df: pd.DataFrame, start: float = 0.0) -> pd.DataFrame:
+    """Cumulative net P&L after each closed trade, plus its drawdown.
+
+    Drawdown is measured from the running peak of the curve, so it is in
+    money: "how far below my best point am I right now?"."""
+    if trades_df.empty:
+        return pd.DataFrame(columns=["closed", "equity", "drawdown"])
+    eq = start + trades_df["net_pnl"].astype(float).cumsum()
+    out = pd.DataFrame({"closed": trades_df["closed"].values, "equity": eq.values})
+    out["drawdown"] = out["equity"] - out["equity"].cummax().clip(lower=start)
+    return out
+
+
+def summary(trades_df: pd.DataFrame, day_start: Optional[datetime] = None) -> Dict[str, Any]:
+    """Headline numbers: count, net P&L, win rate, profit factor, expectancy."""
+    n = len(trades_df)
+    if n == 0:
+        return {"trades": 0, "net_pnl": 0.0, "today_pnl": 0.0, "win_rate": None,
+                "profit_factor": None, "expectancy": None, "fees": 0.0}
+    pnl = trades_df["net_pnl"].astype(float)
+    wins, losses = pnl[pnl > 0].sum(), -pnl[pnl < 0].sum()
+    today = pnl[trades_df["closed"] >= pd.Timestamp(day_start)].sum() if day_start is not None else 0.0
+    return {"trades": n, "net_pnl": float(pnl.sum()), "today_pnl": float(today),
+            "win_rate": float((pnl > 0).mean()),
+            "profit_factor": float(wins / losses) if losses > 0 else None,
+            "expectancy": float(pnl.mean()), "fees": float(trades_df["fees"].astype(float).sum())}
+
+
+# --------------------------------------------------------- orders/positions
+def _bracket_frame(rows: List[Dict[str, Any]]) -> pd.DataFrame:
+    out = []
+    for r in rows:
+        legs = json.loads(r["legs"])
+        open_legs = json.loads(r["open_legs"])
+        out.append({
+            "bot": r["bot"], "client_id": r["client_id"], "symbol": r["symbol"],
+            "side": {1: "long", -1: "short"}.get(r["side"], r["side"]), "status": r["status"],
+            "type": r["order_type"], "entry": r["entry_price"], "fill": r["fill_price"],
+            "stop": r["stop"], "targets": ", ".join(f"{t:g}" if t is not None else "none" for _, t in legs),
+            "qty": sum(q for q, _ in legs), "open_qty": sum(legs[i][0] for i in open_legs),
+            "risk": r["risk_money"], "tag": r["tag"], "created": r["created"], "updated": r["updated"],
+        })
+    return pd.DataFrame(out)
+
+
+def open_positions(db: PathLike, bot: Optional[str] = None) -> pd.DataFrame:
+    """Brackets the bot believes are live: working entries and open trades."""
+    q = "SELECT * FROM brackets WHERE status IN ('pending','open','closing')"
+    args: List[Any] = []
+    if bot:
+        q += " AND bot=?"
+        args.append(bot)
+    return _bracket_frame(_rows(db, q + " ORDER BY created", args))
+
+
+def orders(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.DataFrame:
+    """Every bracket the bot sent, newest first, whatever happened to it."""
+    q, args = "SELECT * FROM brackets", []
+    if bot:
+        q += " WHERE bot=?"
+        args.append(bot)
+    return _bracket_frame(_rows(db, q + " ORDER BY created DESC LIMIT ?", [*args, limit]))
+
+
+# ------------------------------------------------------------------ events
+def events(db: PathLike, bot: Optional[str] = None, kinds: Optional[Iterable[str]] = None,
+           levels: Optional[Iterable[str]] = None, limit: int = 500) -> pd.DataFrame:
+    """The bot's event log, newest first, with the JSON payload kept as a dict
+    in ``data`` and flattened to readable text in ``details``."""
+    q, args = "SELECT * FROM events WHERE 1=1", []
+    if bot:
+        q += " AND bot=?"
+        args.append(bot)
+    for col, vals in (("kind", kinds), ("level", levels)):
+        vals = list(vals or [])
+        if vals:
+            q += f" AND {col} IN ({','.join('?' * len(vals))})"
+            args += vals
+    rows = _rows(db, q + " ORDER BY id DESC LIMIT ?", [*args, limit])
+    for r in rows:
+        try:
+            r["data"] = json.loads(r["data"])
+        except (TypeError, ValueError):
+            r["data"] = {"raw": r["data"]}
+        r["details"] = ", ".join(f"{k}={v}" for k, v in r["data"].items())
+    df = pd.DataFrame(rows, columns=["id", "bot", "ts", "level", "kind", "data", "details"])
+    if not df.empty:
+        df["ts"] = pd.to_datetime(df["ts"], utc=True, format="ISO8601")
+    return df
+
+
+def problems(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.DataFrame:
+    """Rejections, blocks, breaker trips, and anything logged at warning or above."""
+    a = events(db, bot, kinds=REJECTION_KINDS, limit=limit)
+    b = events(db, bot, levels=PROBLEM_LEVELS, limit=limit)
+    df = pd.concat([x for x in (a, b) if not x.empty]) if not (a.empty and b.empty) else a
+    if df.empty:
+        return df
+    return df.drop_duplicates("id").sort_values("id", ascending=False).head(limit)
+
+
+def bars(db: PathLike, bot: str, limit: int = 300) -> pd.DataFrame:
+    """Per-bar log lines (``bar`` events, written by live runs): close, the
+    strategy's signal, the bot state, and whether entries were blocked."""
+    ev = events(db, bot, kinds=["bar"], limit=limit)
+    if ev.empty:
+        return pd.DataFrame(columns=["bar_ts", "close", "signal", "state", "regime", "entries_blocked"])
+    d = pd.DataFrame(list(ev["data"]))
+    d["bar_ts"] = pd.to_datetime(d.pop("ts"), utc=True, format="ISO8601") if "ts" in d else ev["ts"].values
+    cols = ["bar_ts", "close", "signal", "state", "regime", "entries_blocked"]
+    for c in cols:
+        if c not in d:
+            d[c] = None
+    return d[cols].sort_values("bar_ts").reset_index(drop=True)
+
+
+def signals(db: PathLike, bot: str, limit: int = 100) -> pd.DataFrame:
+    """Bars where the strategy did something other than hold."""
+    b = bars(db, bot, limit=5000)
+    return b[b["signal"].fillna("hold") != "hold"].tail(limit).iloc[::-1].reset_index(drop=True)
+
+
+# ---------------------------------------------------------- paper account
+def paper_accounts(folder: PathLike, db: PathLike) -> Dict[str, Dict[str, Any]]:
+    """Paper-on-live-prices accounts (``<db stem>_<SYMBOL>_paper.json``):
+    the simulated balance and last price per symbol."""
+    stem = Path(db).stem
+    out = {}
+    for p in sorted(Path(folder).glob(f"{stem}_*_paper.json")):
+        try:
+            data = json.loads(p.read_text())
+        except (OSError, ValueError):
+            continue
+        sym = p.name[len(stem) + 1:-len("_paper.json")]
+        last = data.get("last", {}).get(sym, {})
+        out[sym] = {"balance": data.get("balance"), "last_close": last.get("close"),
+                    "last_bar": last.get("ts"), "file": p.name}
+    return out
+
+
+# ----------------------------------------------------------------- reports
+def list_reports(folder: PathLike) -> List[Path]:
+    """HTML backtest reports in ``folder/reports``, newest first."""
+    r = Path(folder) / "reports"
+    if not r.is_dir():
+        return []
+    return sorted(r.glob("*.html"), key=lambda p: p.stat().st_mtime, reverse=True)

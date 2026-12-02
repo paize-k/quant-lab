@@ -28,6 +28,8 @@ Two isolated engines are being added on top of the research backtester:
 
 `futures` and `forex` never import each other. See `docs/milestone-1-audit.md` `docs/milestone-2-futures.md` (futures backtester, strategies, walk-forward and Monte Carlo) `docs/theory/milestone-3-forex.md` (forex engine, with the theory and maths behind it) and `docs/theory/milestone-4-live-bots.md` (live bots: paper broker, brackets, state machine, crash recovery, breakers, OANDA and IB adapters). Run the bots with `python run_futures_bot.py` and `python run_forex_bot.py` (paper by default; `--help` for brokers).
 
+**Dashboard:** `pip install -e ".[dashboard]"` once, then `python run_dashboard.py` opens a local web page to start/stop the bots and watch their state, positions, signals, orders, rejections and P&L, and to read the HTML backtest reports. See `docs/theory/milestone-4b-dashboard.md`.
+
 ## Current Results
 (Coming soon)
 
