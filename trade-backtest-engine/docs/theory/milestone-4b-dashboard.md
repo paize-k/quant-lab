@@ -325,3 +325,66 @@ That transaction is the only thing in the dashboard that writes to a
 database. Tests: `test_classify_tagged_and_untagged_rows`,
 `test_views_keep_paper_out_of_broker_results` and
 `test_clear_paper_results_backs_up_and_never_touches_broker_rows`.
+
+---
+
+## 11. Update: the visual redesign, and why it looks the way it does
+
+| Before | After |
+|---|---|
+| ![before](img/dashboard/before-monitor-light.png) | ![after](img/dashboard/after-monitor-light.png) |
+
+Dark mode: ![after, dark](img/dashboard/after-monitor-dark.png)
+
+The first version used Streamlit's defaults. Those are fine for a prototype,
+but on a trading screen they fight the content. These are the principles
+behind the redesign, based on Tabler's admin design system (blue accent,
+grey page, white cards, soft badges, Inter):
+
+1. **Colour carries meaning, so it is spent carefully.** Streamlit's default
+   accent was red, which on a P&L screen reads as "loss" on every button. Now
+   blue is used only for interaction (tabs, buttons, selection). **Green and
+   red are reserved for money going up or down**, and amber means "look at
+   this" (locked entries, blocked signals, a bot that may be running
+   elsewhere).
+2. **One focal point.** The first thing you see is *Net P&L, all bots*, the
+   largest number on the page. Each bot card then repeats the same four
+   numbers at a smaller size, so you can compare bots side by side.
+3. **Labels small, values large.** Labels are small uppercase grey "eyebrows",
+   and values are larger with tabular figures, so digits line up and the
+   numbers stand out.
+4. **Soft status badges** (tinted background, darker text of the same hue)
+   replace the emoji dots. A page full of statuses stays calm, and the
+   badges keep their contrast in dark mode.
+5. **Charts without chart-junk.** There are no axis lines or ticks, and the
+   gridlines are faint. The equity line is green or red depending on whether
+   you're up overall, with a dashed zero line and a separate drawdown strip
+   underneath. Signal markers are shapes (▲ long, ▼ short, ■ exit), so they
+   read without colour too.
+6. **Less scrolling.** The seven tables (positions, blocked signals, orders,
+   trades, problems, bars, events) are now tabs inside one card, each with
+   its count in the tab name.
+
+Code: `src/quant_lab/dashboard/theme.py` (palette, badges, KPI tiles, chart
+styling) and `.streamlit/config.toml` (widget colours and fonts for light
+and dark).
+
+### Blocked signals (ready for the macro-filter bot)
+
+The **Blocked signals** tab lists every time a strategy wanted to trade and
+something said no, grouped by reason, with the most recent ones alongside.
+
+![blocked](img/dashboard/after-blocked-light.png)
+
+It reads any event whose kind contains `block`. The reason is taken from the
+event's `reason` field (or `filter`), and the text before the first `:` is
+used as the group. So a filter bot that logs
+
+```python
+bot.report("entry_blocked", reason="macro: rate differential against trade",
+           signal="enter_long", tag=sig.tag)
+```
+
+will appear here with no dashboard changes. For a learning bot this is often
+the most useful tab: a filter that blocks the trades which would have lost is
+helping, and one that blocks the winners is not.

@@ -408,3 +408,41 @@ def clear_paper_results(db: PathLike, bot: Optional[str] = None,
         src.close()
     counts["backup"] = str(backup)
     return counts
+
+
+# ----------------------------------------------------------- blocked entries
+def blocked_entries(db: PathLike, bot: Optional[str] = None, limit: int = 2000) -> pd.DataFrame:
+    """Signals the bot did *not* act on, and why.
+
+    Any event whose kind contains ``block`` counts (``entry_blocked`` today;
+    the Donchian macro bot writes ``macro_block`` with ``filter`` and
+    ``reason``). ``family`` groups them: the ``filter`` name when there is
+    one, otherwise the text of ``reason`` before the first ``:``, so
+    ``"macro: high-impact news"`` and ``"macro: COT extreme"`` both count
+    under ``macro``."""
+    con = connect_ro(db)
+    if con is None:
+        return pd.DataFrame(columns=["ts", "kind", "reason", "family", "signal", "tag"])
+    with closing(con):
+        q, args = "SELECT * FROM events WHERE kind LIKE '%block%'", []
+        if bot:
+            q += " AND bot=?"
+            args.append(bot)
+        try:
+            rows = [dict(r) for r in con.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit))]
+        except sqlite3.OperationalError:
+            rows = []
+    out = []
+    for r in rows:
+        try:
+            d = json.loads(r["data"])
+        except (TypeError, ValueError):
+            d = {}
+        reason = str(d.get("reason") or d.get("filter") or "unspecified")
+        family = d.get("filter") or (reason.split(":", 1)[0].strip() if ":" in reason else reason)
+        out.append({"ts": r["ts"], "kind": r["kind"], "reason": reason, "family": str(family),
+                    "signal": d.get("signal") or d.get("side"), "tag": d.get("tag")})
+    df = pd.DataFrame(out, columns=["ts", "kind", "reason", "family", "signal", "tag"])
+    if not df.empty:
+        df["ts"] = pd.to_datetime(df["ts"], utc=True, format="ISO8601")
+    return df

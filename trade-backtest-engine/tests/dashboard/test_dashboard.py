@@ -318,3 +318,17 @@ def test_db_defaults_match_the_scripts():
         assert run_forex_bot.MODES[(broker, data, False)][0] == db
     assert FUTURES_DBS["paper"] == run_futures_bot.PAPER_DB
     assert FUTURES_DBS["ib"] == run_futures_bot.DEFAULT_DB
+
+
+def test_blocked_entries_group_reasons_by_family(tmp_path):
+    s = StateStore(tmp_path / "b.db", "EUR_USD")
+    s.log_event("entry_blocked", reason="macro: high-impact news (US NFP)", signal="enter_long")
+    s.log_event("filter_blocked", filter="macro: COT extreme", side="short")
+    s.log_event("entry_blocked", reason="session/blocked window")
+    s.log_event("macro_block", pair="EUR_USD", side="long", filter="carry", reason="rate gap -1.2% against trade")
+    s.log_event("breaker", "warning", reason="daily_loss")        # not a blocked signal
+    s.close()
+    b = D.blocked_entries(tmp_path / "b.db", "EUR_USD")
+    assert len(b) == 4
+    assert list(b["family"]) == ["carry", "session/blocked window", "macro: COT extreme", "macro"]
+    assert b.loc[0, "reason"] == "rate gap -1.2% against trade" and b.loc[0, "signal"] == "long"

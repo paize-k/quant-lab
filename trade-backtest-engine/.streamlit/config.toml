@@ -1,0 +1,46 @@
+# Dashboard theme (python run_dashboard.py). Tabler's admin palette: one blue
+# accent, green/red kept for profit/loss. Streamlit follows your OS light/dark
+# setting; switch it under the ⋮ menu > Settings.
+
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace"
+baseFontSize = 14
+headingFontWeights = [650, 650, 600, 600, 600, 600]
+headingFontSizes = ["1.5rem", "1.25rem", "1.05rem", "1rem", "0.95rem", "0.9rem"]
+baseRadius = "6px"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#066fd1"
+backgroundColor = "#f6f8fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#182433"
+borderColor = "#e2e6ec"
+linkColor = "#066fd1"
+dataframeHeaderBackgroundColor = "#f6f8fb"
+greenColor = "#2fb344"
+redColor = "#d63939"
+blueColor = "#066fd1"
+chartCategoricalColors = ["#066fd1", "#2fb344", "#f59f00", "#d63939", "#ae3ec9", "#17a2b8"]
+
+[theme.light.sidebar]
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f8fb"
+
+[theme.dark]
+primaryColor = "#4a9ff0"
+backgroundColor = "#111a26"
+secondaryBackgroundColor = "#182433"
+textColor = "#e3e8ef"
+borderColor = "#26364a"
+linkColor = "#4a9ff0"
+dataframeHeaderBackgroundColor = "#1c2a3b"
+greenColor = "#4cc764"
+redColor = "#ef6b6b"
+blueColor = "#4a9ff0"
+chartCategoricalColors = ["#4a9ff0", "#4cc764", "#ffb938", "#ef6b6b", "#d17be6", "#3fc1d6"]
+
+[theme.dark.sidebar]
+backgroundColor = "#182433"
+secondaryBackgroundColor = "#111a26"
