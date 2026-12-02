@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
+from quant_lab.core.env import load_env  # noqa: E402
 from quant_lab.core.live import ReplayFeed  # noqa: E402
 from quant_lab.futures.config import get_contract  # noqa: E402
 from quant_lab.futures.execution import DEFAULT_DB, build_futures_bot  # noqa: E402
@@ -60,6 +61,7 @@ def main(argv=None) -> int:
     ap.add_argument("--webhook-env", default="QL_WEBHOOK_URL")
     ap.add_argument("--kill", action="store_true", help="flatten, cancel and halt, then exit")
     a = ap.parse_args(argv)
+    load_env()  # secrets from .env (see .env.example); terminal values win
 
     spec = get_contract(a.symbol)
     broker = None

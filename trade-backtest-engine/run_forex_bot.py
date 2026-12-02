@@ -7,8 +7,8 @@ Paper trading on synthetic data (no account needed, the default):
 
 Paper trading on *live* OANDA prices (orders are simulated, nothing is sent):
 
-    set OANDA_API_TOKEN=...   (Windows; use export on macOS/Linux)
-    set OANDA_ACCOUNT_ID=...
+    copy .env.example to .env and fill in OANDA_API_TOKEN and OANDA_ACCOUNT_ID
+    (or set them in the terminal: set OANDA_API_TOKEN=... on Windows)
     python run_forex_bot.py --pairs EUR_USD --data oanda
 
 Orders on your OANDA **practice** account:
@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
+from quant_lab.core.env import load_env  # noqa: E402
 from quant_lab.core.live import HookedFeed, ReplayFeed, StateStore, run_together  # noqa: E402
 from quant_lab.forex.config import get_pair  # noqa: E402
 from quant_lab.forex.execution import DEFAULT_DB, build_forex_bot  # noqa: E402
@@ -57,6 +58,7 @@ def main(argv=None) -> int:
     ap.add_argument("--webhook-env", default="QL_WEBHOOK_URL")
     ap.add_argument("--kill", action="store_true", help="flatten, cancel and halt every pair, then exit")
     a = ap.parse_args(argv)
+    load_env()  # secrets from .env (see .env.example); terminal values win
 
     if a.live and os.environ.get("QL_CONFIRM_LIVE") != "yes":
         print("Refusing the live server: set QL_CONFIRM_LIVE=yes to confirm real-money trading.",
