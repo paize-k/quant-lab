@@ -150,12 +150,16 @@ _CROSSES = ("EUR_GBP", "AUD_NZD", "EUR_CHF", "AUD_CAD")
 
 # Market-convention specs only. Costs come from a ForexCostProfile.
 PAIRS: Dict[str, ForexPairSpec] = {}
-for _sym in _MAJORS + _CROSSES:
+# Spot gold, quoted in USD per troy ounce; OANDA units are ounces and a
+# "pip" is $0.01 (pipLocation -2, 3 decimals).
+_METALS = ("XAU_USD",)
+for _sym in _MAJORS + _CROSSES + _METALS:
     _base, _quote = _sym.split("_")
     _jpy = _quote == "JPY"
     PAIRS[_sym] = ForexPairSpec(
         symbol=_sym, base=_base, quote=_quote,
-        pip_size=0.01 if _jpy else 0.0001, price_precision=3 if _jpy else 5,
+        pip_size=0.01 if (_jpy or _base == "XAU") else 0.0001,
+        price_precision=3 if (_jpy or _base == "XAU") else 5,
     )
 
 

@@ -115,6 +115,9 @@ PAPER_DEFAULT = ForexCostProfile(
         "AUD_NZD": PairCosts(3.0,     0.0,      0.0, verified=False),
         "EUR_CHF": PairCosts(2.0,     0.0,      0.0, verified=False),
         "AUD_CAD": PairCosts(2.6,     0.0,      0.0, verified=False),
+        # Gold: spread in $0.01 "pips" (35 = $0.35/oz, an estimate); margin 5%
+        # (20:1, the UK/EU retail limit for gold); swaps unknown.
+        "XAU_USD": PairCosts(35.0,    0.0,      0.0, margin_rate=0.05, verified=False),
     },
 )
 
