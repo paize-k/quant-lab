@@ -34,7 +34,10 @@ def fetch(client, pair: str, gran: str, start: datetime) -> pd.DataFrame:
     while True:
         data = client.request("GET", f"/v3/instruments/{pair}/candles", params={
             "price": "BA", "granularity": gran, "count": PAGE,
-            "from": cursor.strftime("%Y-%m-%dT%H:%M:%SZ"), "includeFirst": "false"})
+            "from": cursor.strftime("%Y-%m-%dT%H:%M:%SZ"), "includeFirst": "false",
+            # H1/H4/D: align candles to UTC midnight so a daily bar closes at
+            # 00:00 UTC, outside the 21:00-23:00 rollover window
+            "alignmentTimezone": "UTC", "dailyAlignment": 0})
         candles = data.get("candles", [])
         if not candles:
             break
