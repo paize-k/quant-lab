@@ -5,6 +5,9 @@ Credentials come from environment variables, never from code:
     OANDA_API_TOKEN   personal access token (OANDA hub > Manage API Access)
     OANDA_ACCOUNT_ID  e.g. 101-004-1234567-001
 
+Put them in a git-ignored ``.env`` file (copy ``.env.example``); it is read
+automatically when the client starts. See ``quant_lab.core.env``.
+
 ``live=False`` (the default) talks to the **practice** server
 ``api-fxpractice.oanda.com``. The live server needs ``live=True`` *and* the
 run script's explicit ``--live`` flag.
@@ -41,6 +44,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 import pandas as pd
 
 from quant_lab.core.data import bars_from_dataframe
+from quant_lab.core.env import load_env
 from quant_lab.core.live.broker import BrokerAdapter, BrokerError
 from quant_lab.core.live.feed import DataFeed
 from quant_lab.core.live.types import (
@@ -79,10 +83,12 @@ def _urllib_transport(timeout: float) -> Transport:
 class OandaClient:
     def __init__(self, token: Optional[str] = None, account_id: Optional[str] = None, live: bool = False,
                  transport: Optional[Transport] = None, timeout: float = 10.0) -> None:
+        if not (token and account_id):
+            load_env()
         self.token = token or os.environ.get("OANDA_API_TOKEN", "")
         self.account_id = account_id or os.environ.get("OANDA_ACCOUNT_ID", "")
         if not self.token or not self.account_id:
-            raise BrokerError("set OANDA_API_TOKEN and OANDA_ACCOUNT_ID")
+            raise BrokerError("set OANDA_API_TOKEN and OANDA_ACCOUNT_ID (in .env, see .env.example)")
         self.base = LIVE if live else PRACTICE
         self.send = transport or _urllib_transport(timeout)
 
