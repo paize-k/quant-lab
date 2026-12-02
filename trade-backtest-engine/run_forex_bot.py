@@ -11,7 +11,7 @@ Paper trading on *live* OANDA prices (orders are simulated, nothing is sent):
     (or set them in the terminal: set OANDA_API_TOKEN=... on Windows)
     python run_forex_bot.py --pairs EUR_USD --data oanda
 
-Orders on your OANDA **practice** account:
+Orders on your OANDA **practice** account (always on live OANDA candles):
 
     python run_forex_bot.py --pairs EUR_USD --broker oanda
 
@@ -31,9 +31,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
+import pandas as pd  # noqa: E402
+
 from quant_lab.core.env import load_env  # noqa: E402
 from quant_lab.core.live import HookedFeed, ReplayFeed, StateStore, run_together  # noqa: E402
 from quant_lab.forex.config import get_pair  # noqa: E402
+from quant_lab.forex.data.oanda import GRANULARITY  # noqa: E402
 from quant_lab.forex.execution import DEFAULT_DB, build_forex_bot  # noqa: E402
 from quant_lab.forex.strategies import (  # noqa: E402
     AsianRangeReversion, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
@@ -48,7 +51,9 @@ def main(argv=None) -> int:
     ap.add_argument("--pairs", default="EUR_USD")
     ap.add_argument("--strategy", default="hybrid", choices=sorted(STRATEGIES))
     ap.add_argument("--broker", default="paper", choices=["paper", "oanda"])
-    ap.add_argument("--data", default="synthetic", help="'synthetic' or 'oanda' (live candles)")
+    ap.add_argument("--data", default=None, choices=["synthetic", "oanda"],
+                    help="paper only: 'synthetic' (default) or 'oanda' (live candles). "
+                         "--broker oanda always uses live OANDA candles.")
     ap.add_argument("--live", action="store_true", help="OANDA live server (real money)")
     ap.add_argument("--granularity", default="M15")
     ap.add_argument("--days", type=int, default=30, help="synthetic days to replay")
@@ -59,6 +64,15 @@ def main(argv=None) -> int:
     ap.add_argument("--kill", action="store_true", help="flatten, cancel and halt every pair, then exit")
     a = ap.parse_args(argv)
     load_env()  # secrets from .env (see .env.example); terminal values win
+
+    # A real account must trade on real, current prices. Replaying synthetic
+    # bars into OANDA sends orders priced off a made-up market.
+    if a.broker == "oanda" and a.data == "synthetic":
+        print("--broker oanda trades on live OANDA candles; --data synthetic is for paper only.",
+              file=sys.stderr)
+        return 2
+    a.data = a.data or ("oanda" if a.broker == "oanda" else "synthetic")
+    bar_len = pd.Timedelta(GRANULARITY[a.granularity]).to_pytimedelta()
 
     if a.live and os.environ.get("QL_CONFIRM_LIVE") != "yes":
         print("Refusing the live server: set QL_CONFIRM_LIVE=yes to confirm real-money trading.",
@@ -90,7 +104,8 @@ def main(argv=None) -> int:
             broker = PaperBroker(forex_model(pair, ForexRiskLimits()), a.balance, pair.account_currency,
                                  state_path=Path(a.db).with_name(f"{Path(a.db).stem}_{sym}_paper.json"))
         bot, broker = build_forex_bot(strat, pair, broker=broker, db_path=store,
-                                      initial_balance=a.balance, webhook_url=webhook)
+                                      initial_balance=a.balance, webhook_url=webhook,
+                                      max_bar_age=2 * bar_len if a.data == "oanda" else None)
         if a.kill:
             bot.start()
             bot.kill_switch("manual kill switch")

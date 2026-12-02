@@ -131,8 +131,9 @@ class OandaAdapter(BrokerAdapter):
     name = "oanda"
 
     def __init__(self, client: OandaClient, last_transaction_id: Optional[str] = None,
-                 on_cursor: Optional[Callable[[str], None]] = None) -> None:
+                 on_cursor: Optional[Callable[[str], None]] = None, max_drift: float = 0.5) -> None:
         self.c = client
+        self.max_drift = max_drift
         self.cursor = last_transaction_id
         self.on_cursor = on_cursor
         self._trade_leg: Dict[str, Tuple[str, int]] = {}
@@ -191,15 +192,54 @@ class OandaAdapter(BrokerAdapter):
         return sorted(ids)
 
     # ------------------------------------------------------------ orders
+    def live_quote(self, symbol: str) -> Tuple[float, float]:
+        """Current (bid, ask) from OANDA's pricing endpoint."""
+        p = self.c.request("GET", "/v3/accounts/{acct}/pricing", params={"instruments": symbol})
+        prices = p.get("prices", [])
+        if not prices or not prices[0].get("tradeable", False):
+            raise BrokerError(f"{symbol} is not tradeable right now")
+        return float(prices[0]["bids"][0]["price"]), float(prices[0]["asks"][0]["price"])
+
+    def _pre_trade_check(self, req: BracketRequest) -> Optional[float]:
+        """Check the bracket against the live price *before* sending it, and
+        return the stop distance for a market entry.
+
+        OANDA rejects a stop that is already through the fill price
+        (STOP_LOSS_ON_FILL_LOSS). That happens when the bot decided on a price
+        that isn't the market's: an old bar, a replayed file, synthetic data.
+        So: if the live price has drifted more than ``max_drift`` of the stop
+        distance from the price the bot sized from, refuse with a clear error.
+        Otherwise send the stop as a *distance*, which OANDA applies to the
+        actual fill, so slippage can never put it on the wrong side."""
+        bid, ask = self.live_quote(req.symbol)
+        live = ask if req.side > 0 else bid
+        ref = req.ref_price if req.ref_price is not None else live
+        dist = abs(ref - req.stop)
+        if dist <= 0:
+            raise BrokerError("stop distance is zero")
+        if abs(live - ref) > self.max_drift * dist:
+            raise BrokerError(
+                f"price check failed for {req.symbol}: the bot sized from {ref:.5f} but the live "
+                f"{'ask' if req.side > 0 else 'bid'} is {live:.5f} (stop distance {dist:.5f}). "
+                "The signal came from prices that are not the live market: is the bot on live candles?")
+        for leg in req.legs:
+            if leg.target is not None and (leg.target - live) * req.side <= 0:
+                raise BrokerError(f"target {leg.target:.5f} is already through the live price {live:.5f}")
+        return dist if req.order_type is OrderType.MARKET else None
+
     def place_bracket(self, req: BracketRequest) -> None:
         if req.client_id in self.working_brackets():
             return   # idempotent
+        stop_distance = self._pre_trade_check(req)
         for i, leg in enumerate(req.legs):
             ext = {"id": _leg_id(req.client_id, i), "tag": "quant_lab", "comment": req.tag[:100]}
             order: Dict[str, Any] = {
                 "instrument": req.symbol, "units": str(int(round(req.side * leg.qty))),
                 "positionFill": "DEFAULT", "clientExtensions": ext, "tradeClientExtensions": ext,
-                "stopLossOnFill": {"price": self._fmt(req.symbol, req.stop), "timeInForce": "GTC"},
+                "stopLossOnFill": (
+                    {"distance": self._fmt(req.symbol, stop_distance), "timeInForce": "GTC"}
+                    if stop_distance is not None else
+                    {"price": self._fmt(req.symbol, req.stop), "timeInForce": "GTC"}),
             }
             if leg.target is not None:
                 order["takeProfitOnFill"] = {"price": self._fmt(req.symbol, leg.target), "timeInForce": "GTC"}

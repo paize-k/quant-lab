@@ -47,6 +47,7 @@ def test_exposure_guard_counts_currency_legs_across_pairs():
 class FakeOanda:
     def __init__(self):
         self.calls, self.trades, self.txns = [], [], []
+        self.bid, self.ask = 1.10000, 1.10016
 
     def __call__(self, method, url, headers, body):
         assert headers["Authorization"] == "Bearer tok"
@@ -58,6 +59,9 @@ class FakeOanda:
                          "lastTransactionID": "10"}
         if path == "/openTrades":
             return 200, {"trades": self.trades}
+        if path.startswith("/pricing"):
+            return 200, {"prices": [{"tradeable": True, "bids": [{"price": f"{self.bid:.5f}"}],
+                                     "asks": [{"price": f"{self.ask:.5f}"}]}]}
         if path == "/pendingOrders":
             return 200, {"orders": []}
         if path == "/orders" and method == "POST":
@@ -90,7 +94,8 @@ def test_oanda_bracket_sends_one_order_per_leg_with_server_side_sl_tp():
     posts = [c[2]["order"] for c in fake.calls if c[0] == "POST"]
     assert len(posts) == 2
     assert posts[0]["units"] == "-5000" and posts[0]["type"] == "MARKET" and posts[0]["timeInForce"] == "FOK"
-    assert posts[0]["stopLossOnFill"] == {"price": "1.10250", "timeInForce": "GTC"}
+    # market entry: the stop goes as a distance from the actual fill (1.10250 - bid 1.10000)
+    assert posts[0]["stopLossOnFill"] == {"distance": "0.00250", "timeInForce": "GTC"}
     assert posts[0]["takeProfitOnFill"]["price"] == "1.09700" and "takeProfitOnFill" not in posts[1]
     assert posts[1]["clientExtensions"]["id"] == "EURUSD-1:L1"
     assert ad.working_brackets() == ["EURUSD-1"]
@@ -144,3 +149,34 @@ def test_run_forex_bot_paper_multi_pair(tmp_path):
     assert run_forex_bot.main(["--pairs", "EUR_USD,GBP_USD", "--days", "8", "--db", str(db)]) == 0
     s = StateStore(db, "EUR_USD")
     assert s.get("fsm_state") == "stopped" and s.for_bot("GBP_USD").get("fsm_state") == "stopped"
+
+
+def test_oanda_refuses_bracket_priced_off_a_different_market():
+    """The 2026-12-02 practice run: the bot replayed synthetic January bars
+    (EUR/USD near 1.10) into a live account trading near 1.16, so the short's
+    stop sat below the live price and OANDA said STOP_LOSS_ON_FILL_LOSS.
+    The pre-trade check now catches this before anything is sent."""
+    ad, fake, _ = oanda()
+    fake.bid, fake.ask = 1.16000, 1.16012
+    req = BracketRequest("EURUSD-9", "EUR_USD", -1, OrderType.MARKET, 1.10250, [Leg(5000, 1.09700)],
+                         ref_price=1.10000)
+    with pytest.raises(BrokerError, match="price check failed"):
+        ad.place_bracket(req)
+    assert not [c for c in fake.calls if c[0] == "POST"]
+
+
+def test_oanda_small_drift_is_fine_and_stop_follows_the_fill():
+    ad, fake, _ = oanda()
+    fake.bid, fake.ask = 1.10010, 1.10026          # 1 pip of drift, stop is 25 pips away
+    ad.place_bracket(BracketRequest("EURUSD-2", "EUR_USD", -1, OrderType.MARKET, 1.10250,
+                                    [Leg(5000, 1.09700)], ref_price=1.10000))
+    post = [c[2]["order"] for c in fake.calls if c[0] == "POST"][0]
+    assert post["stopLossOnFill"]["distance"] == "0.00250"
+
+
+def test_run_forex_bot_refuses_real_broker_on_synthetic_data(tmp_path, monkeypatch):
+    import run_forex_bot
+    monkeypatch.setenv("OANDA_API_TOKEN", "tok")
+    monkeypatch.setenv("OANDA_ACCOUNT_ID", "acc")
+    assert run_forex_bot.main(["--broker", "oanda", "--data", "synthetic",
+                               "--db", str(tmp_path / "f.db")]) == 2

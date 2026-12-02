@@ -200,3 +200,15 @@ def test_kill_switch_flattens_and_halts():
     broker.on_bar(data[2])
     assert bot.fsm.state is BotState.HALTED and broker.positions() == []
     assert [f.kind for f in broker.poll_fills()] == [FillKind.CLOSE]
+
+
+def test_bot_sends_no_orders_on_bars_older_than_max_bar_age():
+    from datetime import timedelta as td
+    plan = {0: Signal(SignalAction.ENTER_LONG, stop_loss=98.0), 1: Signal(SignalAction.ENTER_LONG, stop_loss=98.0)}
+    bot, broker, store = make_bot(plan, max_bar_age=td(minutes=30))
+    data = flat(3)
+    bot.start()
+    bot.step(data[0], now=data[0].ts + td(days=300))       # a January bar seen in December
+    assert broker.working_brackets() == [] and store.events("stale_bar")
+    bot.step(data[1], now=data[1].ts + td(minutes=1))       # a fresh bar trades normally
+    assert len(broker.working_brackets()) == 1

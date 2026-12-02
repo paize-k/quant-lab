@@ -25,6 +25,7 @@ environment variable named by --webhook-env (default QL_WEBHOOK_URL).
 from __future__ import annotations
 
 import argparse
+from datetime import timedelta
 import os
 import sys
 from pathlib import Path
@@ -72,7 +73,9 @@ def main(argv=None) -> int:
         from quant_lab.futures.execution.rithmic import RithmicAdapter
         broker = RithmicAdapter()
     bot, broker = build_futures_bot(STRATEGIES[a.strategy](), spec, broker=broker, db_path=a.db,
-                                    initial_balance=a.balance, webhook_url=os.environ.get(a.webhook_env))
+                                    initial_balance=a.balance, webhook_url=os.environ.get(a.webhook_env),
+                                    max_bar_age=None if a.broker == "paper" else
+                                    timedelta(minutes=2 * a.bar_minutes))
     if a.kill:
         bot.start()
         bot.kill_switch("manual kill switch")

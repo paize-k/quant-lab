@@ -49,6 +49,7 @@ class BracketRequest:
     legs: List[Leg]
     entry_price: Optional[float] = None   # STOP/LIMIT entries
     tag: str = ""
+    ref_price: Optional[float] = None     # the price the bot sized from (last bid/ask close)
 
     @property
     def qty(self) -> float:

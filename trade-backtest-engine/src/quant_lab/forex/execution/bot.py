@@ -8,6 +8,7 @@ the cross-pair currency-exposure cap. State goes to ``forex_state.db``.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from pathlib import Path
 from typing import Mapping, Optional, Sequence, Tuple, Union
 
@@ -44,6 +45,7 @@ def build_forex_bot(
     scale_out: bool = False,
     webhook_url: Optional[str] = None,
     bot_name: Optional[str] = None,
+    max_bar_age: Optional[timedelta] = None,
 ) -> Tuple[LiveBot, BrokerAdapter]:
     """Returns ``(bot, broker)``. Pass one ``StateStore`` as ``db_path`` to
     several bots so the exposure cap sees all pairs."""
@@ -57,6 +59,7 @@ def build_forex_bot(
         scale_out=ScaleOutRule(1.5, 0.5, 0.0) if scale_out else None,
         breakers=BreakerConfig(limits.max_daily_loss, limits.max_consecutive_losses,
                                limits.stale_feed_seconds, day_tz="America/New_York"),
+        max_bar_age=max_bar_age,
     )
     reporter = Reporter(name, store, alerter=WebhookAlerter(webhook_url))
     bot = LiveBot(cfg, strategy, broker, model, store, reporter=reporter,

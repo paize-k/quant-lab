@@ -267,6 +267,25 @@ from the shared `forex_state.db`.
   and Rithmic's conformance test first; the per-leg design maps onto
   Rithmic's native brackets when we get there.
 
+**Pre-trade price check (added after the first practice run).** Before an
+OANDA bracket is sent, the adapter fetches the live bid/ask and compares it
+with the price the bot sized from. If they differ by more than half the stop
+distance, the order is refused with a clear error, because the signal was
+computed on prices that are not the live market. Market entries send the
+stop as a **distance** (`stopLossOnFill.distance`), which OANDA applies to
+the actual fill, so slippage can't put the stop on the wrong side. The bot
+also refuses to send orders on a bar older than two bar lengths
+(`max_bar_age`), which catches a feed that is replaying history.
+
+Why this mattered: the first practice run used `--broker oanda` without
+`--data oanda`, so the script replayed *synthetic* January bars (EUR/USD
+near 1.10) into a live account trading near 1.16. A short's stop computed
+from the made-up price sat below the real price, i.e. already "hit", and
+OANDA rejected it with `STOP_LOSS_ON_FILL_LOSS`. OANDA's own check did its
+job; now the script makes that mistake impossible (`--broker oanda` always
+uses live candles) and the adapter catches any other source of stale
+prices.
+
 The OANDA and IB adapters are tested against fakes that mimic their APIs.
 They have **not** been run against the real servers from here. The first
 real run should be on practice/paper, watching the broker's own app.
@@ -283,7 +302,7 @@ set OANDA_API_TOKEN=...        (PowerShell: $env:OANDA_API_TOKEN="...")
 set OANDA_ACCOUNT_ID=...
 python run_forex_bot.py --pairs EUR_USD --data oanda
 
-# OANDA practice account, real orders on demo money
+# OANDA practice account, real orders on demo money (always on live candles)
 python run_forex_bot.py --pairs EUR_USD --broker oanda
 
 # IB paper via Gateway
