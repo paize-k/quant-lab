@@ -65,10 +65,12 @@ Donchian, a useful comparison to run in a *third* sub-account later),
 `--kill` (flatten, cancel, halt every pair).
 
 **Watching it**: `python run_dashboard.py`, pick `forex_donchian.db`. Each
-pair is a bot. The new table **Trades skipped by macro filters** lists every
-vetoed entry: candle time, pair, direction, which filter, and the reason
-(for example `short USD_JPY pays 2.88%/yr (USD 3.62%, JPY 0.75%)`). Data
-problems show under **Problems** as `macro_warning`.
+pair is a bot. Every vetoed entry is logged as a `macro_block` event with
+the candle time, pair, direction, which filter, and the reason (for example
+`short USD_JPY pays 2.88%/yr (USD 3.62%, JPY 0.75%)`); the redesigned
+dashboard's **Blocked signals** tab lists them grouped by filter (until that
+lands they appear in the events log). Data problems show under **Problems**
+as `macro_warning` (logged at warning level).
 
 **What to expect.** About 70 trades a year across all seven pairs in the
 backtest, so one or two a week, and weeks with none. Most entry signals will
@@ -213,9 +215,9 @@ consistency with the backtest instead.)
 4. `fetch_macro_data.py` + `refresh_macro.bat`: run it once by hand and open
    the four CSVs. Check the next US jobs report and FOMC date in
    `calendar.csv`.
-5. Dashboard: start the bot on paper first
+5. Dashboard (the blocked-signals view comes with the dashboard redesign): start the bot on paper first
    (`--broker paper --data oanda`, orders simulated on live prices, database
-   `forex_donchian_paper.db`) and look at the new table before using the
+   `forex_donchian_paper.db`) and look at the blocked entries before using the
    practice account.
 6. Tests: `python -m pytest tests/forex/test_macro_live.py -q` (9 tests,
    including a full paper run where every entry is blacked out).

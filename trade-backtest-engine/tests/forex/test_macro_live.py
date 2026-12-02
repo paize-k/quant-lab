@@ -93,15 +93,17 @@ def test_blocked_entries_reach_the_callback():
     assert seen[0]["filter"].startswith("carry") and "pays 1.00%/yr" in seen[0]["reason"]
 
 
-def test_dashboard_lists_macro_blocks(tmp_path):
+def test_macro_block_event_is_readable_by_the_dashboard(tmp_path):
+    # The dashboard's blocked-signals view reads macro_block events by these fields.
     db = tmp_path / "x.db"
     st = StateStore(db, "EUR_USD")
     st.log_event("macro_block", "info", pair="EUR_USD", side="long", filter="carry", reason="pays 1%",
                  bar_ts="2024-07-10T12:00:00+00:00")
     st.log_event("bar", "info", close=1.1)
     st.close()
-    mb = D.macro_blocks(db, "EUR_USD")
-    assert list(mb.columns) == ["ts", "bar_ts", "pair", "side", "filter", "reason"] and len(mb) == 1
+    ev = D.events(db, "EUR_USD", kinds=["macro_block"])
+    assert len(ev) == 1
+    assert {"pair", "side", "filter", "reason", "bar_ts"} <= set(ev["data"].iloc[0])
 
 
 def test_fred_release_calendar_parser():
