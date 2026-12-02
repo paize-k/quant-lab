@@ -145,10 +145,12 @@ class ForexPairSpec:
 
 
 _MAJORS = ("EUR_USD", "GBP_USD", "AUD_USD", "USD_JPY", "USD_CHF", "USD_CAD", "EUR_JPY")
+# Crosses that tend to range (neighbouring economies), used for mean-reversion research.
+_CROSSES = ("EUR_GBP", "AUD_NZD", "EUR_CHF", "AUD_CAD")
 
 # Market-convention specs only. Costs come from a ForexCostProfile.
 PAIRS: Dict[str, ForexPairSpec] = {}
-for _sym in _MAJORS:
+for _sym in _MAJORS + _CROSSES:
     _base, _quote = _sym.split("_")
     _jpy = _quote == "JPY"
     PAIRS[_sym] = ForexPairSpec(

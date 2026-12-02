@@ -55,3 +55,20 @@ def test_xsmom_buys_the_strong_and_sells_the_weak():
     # EUR strongest, CAD weakest (USD_CAD rising) every day
     net, _, _ = xsmom(_panel([6e-4, 0, 0, 0, 0, 6e-4]), lookback=63, n=1)
     assert net[200:].sum() > 0
+
+
+def test_policy_rates_are_lagged_one_month_and_cover_all_currencies():
+    from quant_lab.forex.momentum import policy_rates
+    r = policy_rates()
+    assert {"USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD"} <= set(r.columns)
+    # the Fed's March 2020 emergency cuts show up from April, not March
+    assert r.loc["2020-03-01", "USD"] > 1.0 and r.loc["2020-04-01", "USD"] < 0.5
+
+
+def test_carry_accrues_rate_difference_per_calendar_day():
+    from quant_lab.forex.momentum import pair_carry
+    idx = pd.DatetimeIndex(["2023-09-05", "2023-09-06", "2023-09-09"], tz="UTC")
+    c = pair_carry(idx, ["USD_JPY"])["USD_JPY"]
+    # USD ~5.4% vs JPY -0.1%: about 0.015% a day, three days' worth over the weekend
+    assert 0.00013 < c.iloc[1] < 0.00017
+    assert abs(c.iloc[2] - 3 * c.iloc[1]) < 1e-9
