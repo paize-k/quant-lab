@@ -182,6 +182,8 @@ def analyse(fam: Family) -> None:
         "wfo_ret_10vol": float(scaled(oos).mean() * TRADING_DAYS * 100),
         "picks": picks, "cost_per_year": fam.cost_per_year[best], "trades_per_year": fam.trades_per_year[best],
         "median_trial_sharpe": float(np.nanmedian([ann_sharpe(m[c]) for c in m])),
+        # no selection at all: run every setting with an equal share of the risk
+        "blend_sharpe": ann_sharpe(m.mean(axis=1)),
     }
 
 
@@ -203,12 +205,12 @@ def write(fams: List[Family], path: Path) -> None:
         r = f.result
         rows += (f"<tr><th>{i}. {html.escape(f.name)}</th><td><b>{grade(r)}</b></td>"
                  f"<td>{r['wfo_sharpe']:.2f}</td><td>{r['wfo_ret_10vol']:+.1f}%</td><td>{r['wfo_dd_10vol']:.1f}%</td>"
-                 f"<td>{r['naive_sharpe']:.2f}</td><td>{r['median_trial_sharpe']:.2f}</td>"
+                 f"<td>{r['naive_sharpe']:.2f}</td><td>{r['median_trial_sharpe']:.2f}</td><td>{r['blend_sharpe']:.2f}</td>"
                  f"<td>{r['dsr']:.2f}</td><td>{r['pbo']:.2f}</td><td>{r['cost_per_year']:.1f}%</td>"
                  f"<td>{r['trades_per_year']:.0f}</td><td>{r['trials']}</td><td>{r['years']:.1f}</td></tr>")
     table = ("<table><thead><tr><th>Strategy</th><th>Grade</th><th>Walk-forward Sharpe</th>"
              "<th>WF return / yr at 10% vol</th><th>WF max DD at 10% vol</th><th>Naive best Sharpe</th>"
-             "<th>Median setting Sharpe</th><th>Deflated Sharpe (P real)</th><th>PBO</th>"
+             "<th>Median setting Sharpe</th><th>All-settings blend Sharpe</th><th>Deflated Sharpe (P real)</th><th>PBO</th>"
              "<th>Costs / yr (% equity)</th><th>Trades / yr</th><th>Settings tried</th><th>Years</th>"
              f"</tr></thead><tbody>{rows}</tbody></table>")
 
@@ -262,6 +264,9 @@ Above 0.5 is decent for a single forex strategy after costs. Above 1 is rare and
 shows how much hindsight flattered it.</p>
 <p><b>Median setting Sharpe</b>: if only one or two settings work and the rest lose, the edge is fragile.
 A real effect tends to work across a range of nearby settings.</p>
+<p><b>All-settings blend Sharpe</b>: run every setting at once, each with an equal slice of the risk, so nothing
+is picked. It can't be overfitted by choosing settings, so if it's clearly positive while walk-forward isn't, the
+idea may work but picking one setting is the weak point.</p>
 <p><b>Deflated Sharpe</b> is the probability that the naive best is better than the luckiest of the same number
 of strategies with no edge. Below 0.5: what luck alone would give you. Above 0.95: hard to explain by luck.</p>
 <p><b>PBO</b> (probability of backtest overfitting): how often the setting that looked best on one half of the
@@ -341,6 +346,10 @@ def main(argv=None) -> int:
                                  "H4", MAJORS, d))
     if want("gold"):
         print("gold trend", file=sys.stderr)
+        if panel is not None and GOLD in panel["close"]:
+            g = panel["close"][GOLD].pct_change().dropna()
+            BLURBS["gold"] += (f" Benchmark: simply buying and holding gold over the same period had a Sharpe of "
+                               f"{ann_sharpe(g):.2f}.")
         fams.append(event_family("Gold trend following (XAU/USD, daily/4H)", BLURBS["gold"], DonchianTrend,
                                  {"entry_channel": [20, 55], "atr_stop": [2.0, 3.0], "signal_minutes": [240, 1440]},
                                  "H4", [GOLD], d))
@@ -365,7 +374,8 @@ def main(argv=None) -> int:
         if not f.skipped:
             analyse(f)
             r = f.result
-            print(f"{f.name}: WF Sharpe {r['wfo_sharpe']:.2f}, naive {r['naive_sharpe']:.2f}, DSR {r['dsr']:.2f}, "
+            print(f"{f.name}: WF Sharpe {r['wfo_sharpe']:.2f}, naive {r['naive_sharpe']:.2f}, "
+                  f"blend {r['blend_sharpe']:.2f}, DSR {r['dsr']:.2f}, "
                   f"PBO {r['pbo']:.2f}, grade {grade(r)}", file=sys.stderr)
         else:
             print(f"{f.name}: skipped ({f.skipped})", file=sys.stderr)
