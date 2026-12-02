@@ -55,6 +55,8 @@ class BotConfig:
     # Refuse to trade on a bar that closed longer ago than this (None = off).
     # Live feeds set it to about two bar lengths; replays leave it off.
     max_bar_age: Optional[timedelta] = None
+    # Log one line per closed bar (live runs), so a quiet bot visibly is alive.
+    log_bars: bool = False
 
 
 class LiveBot:
@@ -64,13 +66,14 @@ class LiveBot:
         self.cfg, self.strategy, self.broker, self.model, self.store = cfg, strategy, broker, model, store
         self.report = reporter or Reporter(cfg.name, store)
         self.guard = guard
-        self.breakers = CircuitBreakers(cfg.breakers, store)
+        self.breakers = CircuitBreakers(cfg.breakers, store, report=self.report)
         self.fsm = StateMachine(BotState(store.get("fsm_state", BotState.STOPPED.value)),
                                 on_change=self._on_transition)
         self.state = StrategyState(equity=0.0)
         self.bars_seen = int(store.get("bars_seen", 0))
         self.last_bar: Optional[Bar] = None
         self._stale_bar = False
+        self._feed_error: Optional[str] = None
 
     # ================================================================ life
     def _on_transition(self, old: BotState, new: BotState, reason: str) -> None:
@@ -151,11 +154,12 @@ class LiveBot:
             sleep: Callable[[float], None] = _time.sleep) -> None:
         """Main loop: checks the feed's heartbeat, then steps on each new bar."""
         self.start(feed.warmup())
+        self._announce(feed)
         n = 0
         try:
             while self.fsm.state not in (BotState.HALTED, BotState.STOPPED):
                 bar = feed.next_bar()
-                self.breakers.check_feed(feed.now(), feed.last_update)
+                self.watch_feed(feed)
                 if bar is None:
                     if feed.finished:
                         break
@@ -165,11 +169,31 @@ class LiveBot:
                 n += 1
                 if max_bars is not None and n >= max_bars:
                     break
+        except KeyboardInterrupt:
+            self.stop("stopped by user (Ctrl+C)")
+            return
         except Exception as e:  # noqa: BLE001 - log, alert, leave positions protected
             self.report("crash", "critical", error=repr(e))
             raise
         if self.fsm.state is not BotState.HALTED:
             self.stop("feed finished" if feed.finished else "loop ended")
+
+    def _announce(self, feed: DataFeed) -> None:
+        nxt = getattr(feed, "next_due", None)
+        if self.cfg.log_bars and nxt is not None:
+            self.report("listening", next_bar_due=nxt.isoformat(), symbol=self.cfg.symbol)
+
+    def watch_feed(self, feed: DataFeed) -> None:
+        """Stale-feed breaker, plus a log line when the feed starts or stops
+        failing (e.g. OANDA unreachable), so problems are never silent."""
+        self.breakers.check_feed(feed.now(), feed.last_update)
+        err = getattr(feed, "last_error", None)
+        if err != self._feed_error:
+            if err:
+                self.report("feed_error", "warning", error=err)
+            elif self._feed_error:
+                self.report("feed_ok")
+            self._feed_error = err
 
     def step(self, bar: Bar, now: Optional[datetime] = None) -> None:
         if self.fsm.state in (BotState.HALTED, BotState.STOPPED, BotState.STARTING, BotState.RECONCILING):
@@ -196,6 +220,10 @@ class LiveBot:
         self.state.position = pos
         self.state.push(bar, self.strategy.max_history)
         sig = self.strategy.on_bar(bar, self.state)
+        if self.cfg.log_bars:
+            self.report("bar", ts=bar.ts.isoformat(), close=bar.close, state=self.fsm.state.value,
+                        signal=sig.action.value, regime=getattr(self.strategy, "regime", None) or None,
+                        entries_blocked=self.breakers.entry_block())
         # 5. act, but never on an old bar: its prices are not the market's prices
         age = (now - bar.ts) if now is not None else None
         if self.cfg.max_bar_age is not None and age is not None and age > self.cfg.max_bar_age:
@@ -372,6 +400,20 @@ def run_together(pairs: List["tuple[LiveBot, DataFeed]"], poll_seconds: float = 
     One bot halting does not stop the others."""
     for bot, feed in pairs:
         bot.start(feed.warmup())
+        bot._announce(feed)
+    try:
+        _loop_together(pairs, poll_seconds, sleep, max_loops)
+    except KeyboardInterrupt:
+        for bot, _ in pairs:
+            if bot.fsm.state not in (BotState.HALTED, BotState.STOPPED):
+                bot.stop("stopped by user (Ctrl+C)")
+        return
+    for bot, feed in pairs:
+        if bot.fsm.state is not BotState.HALTED:
+            bot.stop("run ended")
+
+
+def _loop_together(pairs, poll_seconds, sleep, max_loops) -> None:
     loops = 0
     while True:
         live = [(b, f) for b, f in pairs if b.fsm.state not in (BotState.HALTED, BotState.STOPPED)]
@@ -380,7 +422,7 @@ def run_together(pairs: List["tuple[LiveBot, DataFeed]"], poll_seconds: float = 
         got = False
         for bot, feed in live:
             bar = feed.next_bar()
-            bot.breakers.check_feed(feed.now(), feed.last_update)
+            bot.watch_feed(feed)
             if bar is not None:
                 bot.step(bar, now=feed.now())
                 got = True
@@ -389,6 +431,3 @@ def run_together(pairs: List["tuple[LiveBot, DataFeed]"], poll_seconds: float = 
             break
         if not got:
             sleep(poll_seconds)
-    for bot, feed in pairs:
-        if bot.fsm.state is not BotState.HALTED:
-            bot.stop("run ended")

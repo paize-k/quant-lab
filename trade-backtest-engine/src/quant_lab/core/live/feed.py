@@ -84,6 +84,14 @@ class HookedFeed(DataFeed):
     def now(self) -> datetime:
         return self.feed.now()
 
+    @property
+    def last_error(self):
+        return getattr(self.feed, "last_error", None)
+
+    @property
+    def next_due(self):
+        return getattr(self.feed, "next_due", None)
+
     def warmup(self) -> List[Bar]:
         bars = self.feed.warmup()
         for b in bars:          # let the paper broker know the latest prices
