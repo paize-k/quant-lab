@@ -30,7 +30,7 @@ from __future__ import annotations
 import zlib
 from collections import Counter
 from datetime import datetime, timedelta
-from typing import Dict, Iterable, Sequence
+from typing import Callable, Dict, Iterable, Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -55,6 +55,11 @@ class TradeFilter:
     def allows(self, pair: str, side: int, ts: datetime) -> bool:  # pragma: no cover - interface
         raise NotImplementedError
 
+    def explain(self, pair: str, side: int, ts: datetime) -> Optional[str]:
+        """``None`` if the trade is allowed, else a short human reason (for the
+        bot's log and the dashboard)."""
+        return None if self.allows(pair, side, ts) else self.name
+
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.name})"
 
@@ -71,6 +76,15 @@ class EventFilter(TradeFilter):
     def allows(self, pair: str, side: int, ts: datetime) -> bool:
         return not self.calendar.near(ts, split_pair(pair), self.before, self.after)
 
+    def explain(self, pair: str, side: int, ts: datetime) -> Optional[str]:
+        if self.allows(pair, side, ts):
+            return None
+        ccys = split_pair(pair)
+        win = [e for e in self.calendar.events if e.currency in ccys
+               and ts - self.after <= e.ts <= ts + self.before]
+        e = win[0]
+        return f"{e.currency} {e.name} at {e.ts:%Y-%m-%d %H:%M} UTC"
+
     def should_flatten(self, pair: str, ts: datetime) -> bool:
         """An event is due within ``flatten_minutes``: close before it."""
         return bool(self.flatten) and self.calendar.near(ts, split_pair(pair), self.flatten, timedelta(0))
@@ -85,6 +99,13 @@ class CarryFilter(TradeFilter):
         d = self.rates.differential(pair, ts)
         return d is None or side * d >= -self.max_pay
 
+    def explain(self, pair: str, side: int, ts: datetime) -> Optional[str]:
+        if self.allows(pair, side, ts):
+            return None
+        b, q = split_pair(pair)
+        return (f"{'long' if side > 0 else 'short'} {pair} pays {abs(self.rates.differential(pair, ts)):.2f}%/yr "
+                f"({b} {self.rates.rate(b, ts):.2f}%, {q} {self.rates.rate(q, ts):.2f}%)")
+
 
 class DxyTrendFilter(TradeFilter):
     def __init__(self, trend: PointInTime, sma_days: int = 100):
@@ -97,6 +118,12 @@ class DxyTrendFilter(TradeFilter):
             return True                      # no dollar in the pair
         t = self.trend.asof(ts)
         return t is None or not np.isfinite(t) or t == 0 or usd == t
+
+    def explain(self, pair: str, side: int, ts: datetime) -> Optional[str]:
+        if self.allows(pair, side, ts):
+            return None
+        trend = "up" if self.trend.asof(ts) > 0 else "down"
+        return f"trade is {'long' if exposures(pair, side)['USD'] > 0 else 'short'} USD but the dollar index trend is {trend}"
 
 
 class CotFilter(TradeFilter):
@@ -114,6 +141,17 @@ class CotFilter(TradeFilter):
             if (e > 0 and x >= self.extreme) or (e < 0 and x <= 1 - self.extreme):
                 return False
         return True
+
+    def explain(self, pair: str, side: int, ts: datetime) -> Optional[str]:
+        for ccy, e in exposures(pair, side).items():
+            x = self.cot.crowding(ccy, ts)
+            if x is None or not np.isfinite(x):
+                continue
+            if e > 0 and x >= self.extreme:
+                return f"buying {ccy} while speculators are crowded long (COT index {x:.2f})"
+            if e < 0 and x <= 1 - self.extreme:
+                return f"selling {ccy} while speculators are crowded short (COT index {x:.2f})"
+        return None
 
 
 class RandomFilter(TradeFilter):
@@ -155,10 +193,13 @@ class MacroFiltered(BaseStrategy):
     name = "macro_filtered"
     default_params: dict = {}
 
-    def __init__(self, inner: BaseStrategy, filters: Sequence[TradeFilter], pair: str = ""):
+    def __init__(self, inner: BaseStrategy, filters: Sequence[TradeFilter], pair: str = "",
+                 on_block: Optional[Callable[[dict], None]] = None):
         self.inner = inner
-        self.filters = list(filters)
+        # a plain list, or a live source that re-reads its data files when iterated (LiveMacro)
+        self.filters = filters if hasattr(filters, "refresh") else list(filters)
         self.pair = pair
+        self.on_block = on_block      # live bots: called with the details of every vetoed entry
         self.params = dict(inner.params)
         self.blocked: Counter = Counter()
         self.entries_seen = 0
@@ -183,9 +224,19 @@ class MacroFiltered(BaseStrategy):
         if sig.is_entry:
             self.entries_seen += 1
             for f in self.filters:
-                if not f.allows(pair, int(sig.side), bar.ts):
-                    self.blocked[f.name] += 1
-                    return Signal.hold()
+                if self.on_block is None:
+                    if f.allows(pair, int(sig.side), bar.ts):
+                        continue
+                    reason = f.name
+                else:
+                    reason = f.explain(pair, int(sig.side), bar.ts)
+                    if reason is None:
+                        continue
+                    self.on_block({"pair": pair, "side": "long" if sig.side > 0 else "short",
+                                   "bar_ts": bar.ts.isoformat(), "filter": f.name, "reason": reason,
+                                   "tag": sig.tag, "stop": sig.stop_loss})
+                self.blocked[f.name] += 1
+                return Signal.hold()
             return sig
         if not state.position.is_flat and sig.action is not SignalAction.EXIT:
             for f in self.filters:
@@ -195,7 +246,7 @@ class MacroFiltered(BaseStrategy):
         return sig
 
     def with_params(self, **params) -> "MacroFiltered":
-        return MacroFiltered(self.inner.with_params(**params), self.filters, self.pair)
+        return MacroFiltered(self.inner.with_params(**params), self.filters, self.pair, self.on_block)
 
     def __repr__(self) -> str:
         return f"MacroFiltered({self.inner!r}, {[f.name for f in self.filters]})"

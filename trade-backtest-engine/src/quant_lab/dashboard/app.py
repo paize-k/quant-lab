@@ -221,6 +221,12 @@ def monitor() -> None:
         st.dataframe(with_local_times(p[["ts", "level", "kind", "details"]], TZ), hide_index=True,
                      width="stretch")
 
+    mb = D.macro_blocks(DB, bot)
+    if not mb.empty:
+        st.subheader("Trades skipped by macro filters")
+        st.caption("Entry signals a macro filter vetoed (carry, dollar trend, COT crowding, news), with the reason.")
+        st.dataframe(with_local_times(mb, TZ), hide_index=True, width="stretch")
+
     st.subheader("Closed trades")
     if t.empty:
         st.write("None yet.")

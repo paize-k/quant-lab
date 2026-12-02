@@ -18,6 +18,18 @@ Orders on your OANDA **practice** account (always on live OANDA candles):
 The live (real money) server needs --live *and* QL_CONFIRM_LIVE=yes.
 Emergency stop for every pair: add --kill.
 
+Donchian trend bot with macro filters (Milestone 5), on the 7 majors, H4
+candles, its own database (forex_donchian.db) and its own OANDA practice
+sub-account (OANDA_DONCHIAN_ACCOUNT_ID in .env), so it never touches the
+EUR_USD hybrid bot's positions:
+
+    python fetch_macro_data.py        # once, then daily (refresh_macro.bat)
+    python run_forex_bot.py --strategy donchian --pairs EUR_USD,GBP_USD,AUD_USD,USD_JPY,USD_CHF,USD_CAD,EUR_JPY --broker oanda
+
+Before each entry it checks the carry, dollar-index, COT and news filters
+(choose with --macro, e.g. --macro carry; --macro none turns them off).
+Every vetoed entry is logged as a ``macro_block`` event with its reason.
+
 State is kept in forex_state.db. Alerts go to the webhook URL in the
 environment variable named by --webhook-env (default QL_WEBHOOK_URL).
 """
@@ -39,11 +51,17 @@ from quant_lab.forex.config import get_pair  # noqa: E402
 from quant_lab.forex.data.oanda import GRANULARITY  # noqa: E402
 from quant_lab.forex.execution import DEFAULT_DB, build_forex_bot  # noqa: E402
 from quant_lab.forex.strategies import (  # noqa: E402
-    AsianRangeReversion, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
+    AsianRangeReversion, DonchianTrend, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
 )
 
 STRATEGIES = {"hybrid": ForexHybrid, "breakout": LondonNYBreakout, "pullback": MTFTrendPullback,
-              "asian": AsianRangeReversion}
+              "asian": AsianRangeReversion, "donchian": DonchianTrend}
+# Settings per strategy when the bot runs it. Donchian: the setting walk-forward
+# picked last in macro_lab.py (55-bar 4H breakout, 3 ATR stop).
+BOT_PARAMS = {"donchian": {"entry_channel": 55, "atr_stop": 3.0, "signal_minutes": 240}}
+# Per-strategy defaults: (granularity, database, warm-up bars, macro filters, account id env var)
+DEFAULTS = {"donchian": ("H4", "forex_donchian.db", 600, "carry,dxy,cot,events", "OANDA_DONCHIAN_ACCOUNT_ID")}
+FALLBACK = ("M15", DEFAULT_DB, 500, "none", "OANDA_ACCOUNT_ID")
 
 
 def main(argv=None) -> int:
@@ -55,15 +73,28 @@ def main(argv=None) -> int:
                     help="paper only: 'synthetic' (default) or 'oanda' (live candles). "
                          "--broker oanda always uses live OANDA candles.")
     ap.add_argument("--live", action="store_true", help="OANDA live server (real money)")
-    ap.add_argument("--granularity", default="M15")
+    ap.add_argument("--granularity", default=None, help="default M15 (H4 for donchian)")
     ap.add_argument("--days", type=int, default=30, help="synthetic days to replay")
-    ap.add_argument("--warmup-bars", type=int, default=500)
+    ap.add_argument("--warmup-bars", type=int, default=None, help="default 500 (600 for donchian)")
     ap.add_argument("--balance", type=float, default=100_000.0, help="paper starting balance")
-    ap.add_argument("--db", default=DEFAULT_DB)
+    ap.add_argument("--db", default=None, help=f"default {DEFAULT_DB} (forex_donchian.db for donchian)")
+    ap.add_argument("--macro", default=None,
+                    help="macro filters checked before each entry: comma list of carry,dxy,cot,events, "
+                         "or none (default: all four for donchian, none otherwise)")
+    ap.add_argument("--macro-dir", default=str(Path(__file__).resolve().parent / "data" / "macro"))
+    ap.add_argument("--account-env", default=None,
+                    help="name of the .env variable holding the OANDA account id "
+                         "(default OANDA_ACCOUNT_ID; OANDA_DONCHIAN_ACCOUNT_ID for donchian)")
     ap.add_argument("--webhook-env", default="QL_WEBHOOK_URL")
     ap.add_argument("--kill", action="store_true", help="flatten, cancel and halt every pair, then exit")
     a = ap.parse_args(argv)
     load_env()  # secrets from .env (see .env.example); terminal values win
+    gran0, db0, warm0, macro0, acct0 = DEFAULTS.get(a.strategy, FALLBACK)
+    a.granularity = a.granularity or gran0
+    a.db = a.db or db0
+    a.warmup_bars = a.warmup_bars if a.warmup_bars is not None else warm0
+    macro_names = [m.strip() for m in (a.macro or macro0).split(",") if m.strip() and m.strip() != "none"]
+    account_env = a.account_env or acct0
 
     # A real account must trade on real, current prices. Replaying synthetic
     # bars into OANDA sends orders priced off a made-up market.
@@ -81,7 +112,13 @@ def main(argv=None) -> int:
     client = None
     if a.broker == "oanda" or a.data == "oanda":
         from quant_lab.forex.execution.oanda import OandaClient
-        client = OandaClient(live=a.live)
+        account = os.environ.get(account_env)
+        if a.broker == "oanda" and not account:
+            print(f"Set {account_env} in .env to the OANDA account this bot should trade. Use a separate "
+                  f"practice sub-account so it can't net against another bot's positions "
+                  f"(or pass --account-env OANDA_ACCOUNT_ID to share the main one).", file=sys.stderr)
+            return 2
+        client = OandaClient(account_id=account or None, live=a.live)
 
     store = StateStore(a.db, "forex")
     webhook = os.environ.get(a.webhook_env)
@@ -89,7 +126,23 @@ def main(argv=None) -> int:
     for sym in [s.strip().upper() for s in a.pairs.split(",") if s.strip()]:
         pair = get_pair(sym)
         strat_cls = STRATEGIES[a.strategy]
-        strat = strat_cls(pair=sym) if "pair" in strat_cls.default_params else strat_cls()
+        params = dict(BOT_PARAMS.get(a.strategy, {}))
+        if "pair" in strat_cls.default_params:
+            params["pair"] = sym
+        strat = strat_cls(**params)
+        macro = None
+        if macro_names:
+            from quant_lab.forex.macro import MacroFiltered
+            from quant_lab.forex.macro.live import LiveMacro
+            log = store.for_bot(sym)
+            macro = LiveMacro(Path(a.macro_dir), macro_names,
+                              on_warning=lambda m, st=log: (st.log_event("macro_warning", "warning", message=m),
+                                                            print(f"{st.bot}: {m}", file=sys.stderr)))
+            strat = MacroFiltered(strat, macro, pair=sym,
+                                  on_block=lambda d, st=log: st.log_event("macro_block", "info", **d))
+            log.log_event("macro_filters", "info", enabled=macro_names, active=macro.describe(),
+                          macro_dir=a.macro_dir)
+            print(f"{sym}: macro filters active: {macro.describe()}", file=sys.stderr)
         broker = None
         if a.broker == "oanda":
             from quant_lab.forex.execution.oanda import OandaAdapter
@@ -112,6 +165,8 @@ def main(argv=None) -> int:
             bot.kill_switch("manual kill switch")
             continue
         hooks = [broker.on_bar] if hasattr(broker, "on_bar") else []
+        if macro is not None:
+            hooks.append(macro.on_bar)
         if a.data == "oanda":
             from quant_lab.forex.execution.oanda import OandaCandleFeed
             feed = HookedFeed(OandaCandleFeed(client, sym, a.granularity, a.warmup_bars), hooks)

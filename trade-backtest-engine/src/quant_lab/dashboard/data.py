@@ -25,7 +25,8 @@ PathLike = Union[str, Path]
 # Events that mean "the bot wanted to trade and something said no".
 REJECTION_KINDS = ("order_rejected", "entry_rejected", "entry_blocked", "entry_expired",
                    "stale_bar", "breaker", "breaker_trip", "kill_switch_error",
-                   "reconcile_missing_fills", "reconcile_dropped_unsent", "unknown_fill")
+                   "reconcile_missing_fills", "reconcile_dropped_unsent", "unknown_fill",
+                   "macro_warning")
 PROBLEM_LEVELS = ("warning", "error", "critical")
 # Bot states in which a bot is (or was, if it crashed) attached to a broker.
 ACTIVE_STATES = ("starting", "reconciling", "flat", "entry_pending", "in_position", "exiting")
@@ -197,6 +198,19 @@ def events(db: PathLike, bot: Optional[str] = None, kinds: Optional[Iterable[str
     if not df.empty:
         df["ts"] = pd.to_datetime(df["ts"], utc=True, format="ISO8601")
     return df
+
+
+def macro_blocks(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.DataFrame:
+    """Entries a macro filter vetoed (Donchian bot): when, which pair and
+    direction, which filter, and why."""
+    ev = events(db, bot, kinds=["macro_block"], limit=limit)
+    cols = ["ts", "bar_ts", "pair", "side", "filter", "reason"]
+    if ev.empty:
+        return pd.DataFrame(columns=cols)
+    d = pd.DataFrame(list(ev["data"]), index=ev.index).reindex(columns=cols[1:])
+    d["bar_ts"] = pd.to_datetime(d["bar_ts"], utc=True, format="ISO8601")
+    out = pd.concat([ev[["ts"]], d], axis=1)
+    return out.sort_values("ts", ascending=False).reset_index(drop=True)
 
 
 def problems(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.DataFrame:

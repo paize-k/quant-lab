@@ -37,7 +37,7 @@ LAUNCH = Path(__file__).with_name("launch.py")
 RUNS_FILE = "dashboard_runs.json"
 
 # Must match STRATEGIES in run_forex_bot.py / run_futures_bot.py (a test checks).
-FOREX_STRATEGIES = ("asian", "breakout", "hybrid", "pullback")
+FOREX_STRATEGIES = ("asian", "breakout", "donchian", "hybrid", "pullback")
 FUTURES_STRATEGIES = ("hybrid", "orb", "trend", "vwap")
 FOREX_BROKERS = ("paper", "oanda")
 FUTURES_BROKERS = ("paper", "ib", "rithmic")
@@ -102,6 +102,9 @@ def forex_command(pairs: str = "EUR_USD", strategy: str = "hybrid", broker: str 
     _check(granularity, GRANULARITIES, "granularity")
     if broker == "oanda":
         data = "oanda"                    # a real account always trades live prices
+    if strategy == "donchian":            # its own candles and database unless chosen otherwise
+        granularity = "H4" if granularity == "M15" else granularity
+        db = "forex_donchian.db" if db == "forex_state.db" else db
     args = ["--pairs", ",".join(syms), "--strategy", strategy, "--broker", broker, "--data", data,
             "--granularity", granularity, "--db", _db_name(db)]
     if data == "synthetic":
