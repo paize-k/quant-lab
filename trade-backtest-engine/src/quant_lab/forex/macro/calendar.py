@@ -27,12 +27,13 @@ NEW_YORK = ZoneInfo("America/New_York")
 UTC = timezone.utc
 
 # US releases tracked by the built-in calendar: name -> (ALFRED series whose
-# vintage dates are the release dates, New York release time)
-US_RELEASES: Dict[str, Tuple[str, time]] = {
-    "Non-farm payrolls": ("PAYEMS", time(8, 30)),
-    "CPI": ("CPIAUCSL", time(8, 30)),
-    "Retail sales": ("RSAFS", time(8, 30)),
-    "GDP": ("GDP", time(8, 30)),
+# vintage dates are the past release dates, FRED release id for upcoming
+# dates, New York release time)
+US_RELEASES: Dict[str, Tuple[str, int, time]] = {
+    "Non-farm payrolls": ("PAYEMS", 50, time(8, 30)),
+    "CPI": ("CPIAUCSL", 10, time(8, 30)),
+    "Retail sales": ("RSAFS", 9, time(8, 30)),
+    "GDP": ("GDP", 53, time(8, 30)),
 }
 FOMC_TIME = time(14, 0)
 
@@ -138,7 +139,7 @@ def _ns(td: timedelta) -> int:
 
 def us_release_events(name: str, release_dates: Iterable[date]) -> List[Event]:
     """Events for one of ``US_RELEASES`` from its list of release dates."""
-    _, t = US_RELEASES[name]
+    t = US_RELEASES[name][2]
     return [Event(et_to_utc(d, t), "USD", name, "high") for d in release_dates]
 
 

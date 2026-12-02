@@ -6,7 +6,11 @@ All sources are free and need no API key:
   US statistic was *published* (a new vintage appears on every release day),
   which gives exact historical release dates for jobs, CPI, retail sales
   and GDP.
+* **FRED release calendar**: the *upcoming* release dates for this year and
+  next (ALFRED only knows releases that already happened).
 * **federalreserve.gov**: FOMC meeting calendars (scheduled meetings only).
+* **BIS statistics API**: central-bank policy rates (monthly, end of month),
+  the same series as ``forex/data/policy_rates_bis.csv``.
 * **CFTC public reporting API**: Traders in Financial Futures (TFF), the
   weekly Commitments of Traders report for currency futures.
 
@@ -15,6 +19,7 @@ The parsers are separate from the downloads so tests can feed them saved text.
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import time as _time
@@ -61,6 +66,20 @@ def parse_alfred_vintages(html: str) -> List[date]:
 def alfred_release_dates(series_id: str) -> List[date]:
     return parse_alfred_vintages(
         http_get(f"https://alfred.stlouisfed.org/series/downloaddata?seid={series_id}"))
+
+
+_LONG_DATE = re.compile(r"(January|February|March|April|May|June|July|August|September|October|November|"
+                        r"December) (\d{1,2}), (\d{4})")
+
+
+def parse_fred_release_calendar(html: str) -> List[date]:
+    """Dates on a FRED release-calendar page (``/releases/calendar?rid=..&y=..``)."""
+    return sorted({date(int(y), MONTHS[m[:3].lower()], int(d)) for m, d, y in _LONG_DATE.findall(html)})
+
+
+def fred_release_calendar(release_id: int, year: int) -> List[date]:
+    return parse_fred_release_calendar(
+        http_get(f"https://fred.stlouisfed.org/releases/calendar?rid={release_id}&y={year}"))
 
 
 # ------------------------------------------------------------------ FOMC ----
@@ -111,6 +130,23 @@ def fomc_decision_dates(first_year: int) -> List[date]:
         dates += parse_fomc_historical(
             http_get(f"https://www.federalreserve.gov/monetarypolicy/fomchistorical{y}.htm"))
     return sorted(set(d for d in dates if d.year >= first_year))
+
+
+# ------------------------------------------------------------------- BIS ----
+BIS_AREAS = ("US", "XM", "GB", "JP", "CH", "CA", "AU")
+
+
+def parse_bis_policy_csv(text: str) -> pd.DataFrame:
+    """BIS SDMX CSV -> ``month, area, rate`` (the policy_rates_bis.csv format)."""
+    df = pd.read_csv(io.StringIO(text), usecols=["REF_AREA", "TIME_PERIOD", "OBS_VALUE"])
+    df = df.rename(columns={"REF_AREA": "area", "TIME_PERIOD": "month", "OBS_VALUE": "rate"}).dropna()
+    return df[["month", "area", "rate"]].sort_values(["month", "area"]).reset_index(drop=True)
+
+
+def bis_policy_rates(start: str = "2014-01") -> pd.DataFrame:
+    return parse_bis_policy_csv(http_get(
+        "https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBPOL/1.0/M." + "+".join(BIS_AREAS)
+        + f"?startPeriod={start}&format=csv"))
 
 
 # ------------------------------------------------------------------- COT ----

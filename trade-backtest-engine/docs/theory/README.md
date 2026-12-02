@@ -15,6 +15,7 @@ lives.
 | [5. Forex preview](05-forex-preview.md) | Pips, pip value conversion (GBP account), bid/ask, spreads, swaps, UK margin, for Milestone 3 |
 | [Milestone 4b: bot dashboard](milestone-4b-dashboard.md) | Processes vs threads, stopping a process with signals (Ctrl+C / Ctrl+Break), SQLite WAL and read-only readers, Streamlit's rerun model, win rate, profit factor, equity curve and drawdown |
 | [Milestone 5a: macro and event filters](milestone-5-macro-filters.md) | Point-in-time data and look-ahead, the economic calendar and daylight saving, carry and rate differentials, the DXY formula, COT positioning index, why filters can't create an edge (the √f effect), random-filter controls, block bootstrap p-values, multiple testing |
+| [Milestone 5b: Donchian paper bot](milestone-5b-donchian-paper-bot.md) | Running the macro-filtered Donchian bot on OANDA practice, live filter checks and fail-open, the daily refresh job, why a separate sub-account, how long a paper test takes to mean anything (Sharpe standard error) |
 
 Code paths are relative to `trade-backtest-engine/`. Chapters 1 to 4 describe
 the Milestone 2 code (PR #2), so some linked files only exist on `main` once

@@ -52,7 +52,8 @@ class RateBook:
         return cls({c: PointInTime(wide[c]) for c in wide.columns})
 
     @classmethod
-    def bis(cls) -> "RateBook":
-        """The project's BIS policy-rate history."""
-        from quant_lab.forex.momentum import policy_rates
-        return cls.from_wide(policy_rates())
+    def bis(cls, path=None) -> "RateBook":
+        """BIS policy-rate history: the project's file, or a fresher copy
+        (same format) such as the one fetch_macro_data.py writes."""
+        from quant_lab.forex.momentum import RATES_CSV, policy_rates
+        return cls.from_wide(policy_rates(path or RATES_CSV))
