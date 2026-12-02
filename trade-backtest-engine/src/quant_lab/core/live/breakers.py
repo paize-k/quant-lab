@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
+from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
 from quant_lab.core.live.store import StateStore
@@ -35,9 +35,13 @@ class BreakerConfig:
 
 
 class CircuitBreakers:
-    def __init__(self, cfg: BreakerConfig, store: StateStore) -> None:
+    def __init__(self, cfg: BreakerConfig, store: StateStore,
+                 report: Optional[Callable[..., None]] = None) -> None:
         self.cfg, self.store = cfg, store
         self.stale = False
+        # report(event, level, **fields): JSON log + SQLite + webhook. Falls
+        # back to SQLite only, so breaker events are never lost.
+        self._log = report or (lambda event, level="info", **f: store.log_event(event, level, **f))
 
     # persisted fields -------------------------------------------------
     @property
@@ -55,7 +59,7 @@ class CircuitBreakers:
     def _trip(self, reason: str, **data) -> bool:
         if self.lock_reason is None:
             self.store.set(lock_reason=reason)
-            self.store.log_event("breaker_trip", "warning", reason=reason, **data)
+            self._log("breaker_trip", "warning", reason=reason, **data)
             return True
         return False
 
@@ -66,7 +70,7 @@ class CircuitBreakers:
         day = ts.astimezone(ZoneInfo(self.cfg.day_tz)).date().isoformat()
         if self.store.get("trading_day") != day:
             self.store.set(trading_day=day, day_start_equity=equity, loss_streak=0, lock_reason=None)
-            self.store.log_event("new_trading_day", day=day, equity=equity)
+            self._log("new_trading_day", "info", day=day, equity=equity)
         start = self.day_start_equity
         if start and equity <= start * (1 - self.cfg.max_daily_loss):
             return self._trip("daily_loss", equity=equity, day_start_equity=start)
@@ -85,7 +89,7 @@ class CircuitBreakers:
         stale = last_update is None or (now - last_update).total_seconds() > self.cfg.stale_feed_seconds
         if stale != self.stale:
             self.stale = stale
-            self.store.log_event("feed_stale" if stale else "feed_recovered",
+            self._log("feed_stale" if stale else "feed_recovered",
                                  "warning" if stale else "info",
                                  last_update=last_update, now=now)
         return stale

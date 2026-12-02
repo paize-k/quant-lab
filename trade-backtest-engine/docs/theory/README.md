@@ -13,6 +13,7 @@ lives.
 | [3. Indicators and strategies](03-indicators-and-strategies.md) | EMA, Wilder smoothing, ATR, Donchian, Keltner, ADX, RSI(2), anchored VWAP and bands, ATR percentile; Trend Momentum, VWAP Reversion, ORB, the regime hybrid |
 | [4. Measuring and validating](04-measuring-and-validating.md) | Tear sheet metrics (CAGR, Sharpe, Sortino, Calmar, MaxDD, profit factor, expectancy), walk-forward optimisation, Monte Carlo reshuffling, overfitting |
 | [5. Forex preview](05-forex-preview.md) | Pips, pip value conversion (GBP account), bid/ask, spreads, swaps, UK margin, for Milestone 3 |
+| [Milestone 4b: bot dashboard](milestone-4b-dashboard.md) | Processes vs threads, stopping a process with signals (Ctrl+C / Ctrl+Break), SQLite WAL and read-only readers, Streamlit's rerun model, win rate, profit factor, equity curve and drawdown |
 
 Code paths are relative to `trade-backtest-engine/`. Chapters 1 to 4 describe
 the Milestone 2 code (PR #2), so some linked files only exist on `main` once
