@@ -344,6 +344,7 @@ class OandaCandleFeed(DataFeed):
         self.warmup_count, self.clock = warmup_count, clock
         self.last_bar_ts: Optional[datetime] = None
         self.last_update = None
+        self.last_error: Optional[str] = None   # read by the bot, which logs changes
 
     def now(self) -> datetime:
         return self.clock()
@@ -353,6 +354,11 @@ class OandaCandleFeed(DataFeed):
                               params={"price": "BA", "granularity": self.gran, "count": count})
         df = candles_from_oanda(data)
         return [] if df.empty else list(bars_from_dataframe(df, symbol=self.instrument, tz="UTC"))
+
+    @property
+    def next_due(self) -> Optional[datetime]:
+        """When the next candle should close."""
+        return None if self.last_bar_ts is None else self.last_bar_ts + self.step
 
     def warmup(self) -> List[Bar]:
         bars = self._bars(self.warmup_count)
@@ -366,8 +372,11 @@ class OandaCandleFeed(DataFeed):
             prices = p.get("prices", [])
             if prices and prices[0].get("tradeable", False):
                 self.last_update = self.clock()
-        except BrokerError:
-            pass   # stays stale; the breaker blocks entries
+                self.last_error = None
+            else:
+                self.last_error = f"{self.instrument} not tradeable (market closed?)"
+        except BrokerError as e:
+            self.last_error = f"pricing: {e}"   # stays stale; the breaker blocks entries
 
     def next_bar(self) -> Optional[Bar]:
         self.heartbeat()
@@ -376,7 +385,8 @@ class OandaCandleFeed(DataFeed):
             return None
         try:
             new = [b for b in self._bars(3) if self.last_bar_ts is None or b.ts > self.last_bar_ts]
-        except BrokerError:
+        except BrokerError as e:
+            self.last_error = f"candles: {e}"
             return None
         if not new:
             return None

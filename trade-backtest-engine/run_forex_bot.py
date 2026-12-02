@@ -105,7 +105,8 @@ def main(argv=None) -> int:
                                  state_path=Path(a.db).with_name(f"{Path(a.db).stem}_{sym}_paper.json"))
         bot, broker = build_forex_bot(strat, pair, broker=broker, db_path=store,
                                       initial_balance=a.balance, webhook_url=webhook,
-                                      max_bar_age=2 * bar_len if a.data == "oanda" else None)
+                                      max_bar_age=2 * bar_len if a.data == "oanda" else None,
+                                      log_bars=a.data == "oanda")
         if a.kill:
             bot.start()
             bot.kill_switch("manual kill switch")

@@ -75,7 +75,8 @@ def main(argv=None) -> int:
     bot, broker = build_futures_bot(STRATEGIES[a.strategy](), spec, broker=broker, db_path=a.db,
                                     initial_balance=a.balance, webhook_url=os.environ.get(a.webhook_env),
                                     max_bar_age=None if a.broker == "paper" else
-                                    timedelta(minutes=2 * a.bar_minutes))
+                                    timedelta(minutes=2 * a.bar_minutes),
+                                    log_bars=a.broker != "paper")
     if a.kill:
         bot.start()
         bot.kill_switch("manual kill switch")

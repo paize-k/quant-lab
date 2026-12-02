@@ -57,6 +57,8 @@ class FakeOanda:
         if path == "/summary":
             return 200, {"account": {"balance": "1000.0", "NAV": "1010.0", "currency": "GBP"},
                          "lastTransactionID": "10"}
+        if path == "/openPositions":
+            return 200, {"positions": []}
         if path == "/openTrades":
             return 200, {"trades": self.trades}
         if path.startswith("/pricing"):
@@ -180,3 +182,76 @@ def test_run_forex_bot_refuses_real_broker_on_synthetic_data(tmp_path, monkeypat
     monkeypatch.setenv("OANDA_ACCOUNT_ID", "acc")
     assert run_forex_bot.main(["--broker", "oanda", "--data", "synthetic",
                                "--db", str(tmp_path / "f.db")]) == 2
+
+
+class LiveOanda(FakeOanda):
+    """Fake OANDA whose candles follow a clock, like the real API: only
+    candles whose close time has passed are marked complete."""
+
+    def __init__(self, clock):
+        super().__init__()
+        self.clock = clock
+
+    def __call__(self, method, url, headers, body):
+        if "/v3/instruments/" in url:
+            from datetime import timedelta
+            now = self.clock()
+            end = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
+            out = []
+            for k in range(3, -1, -1):                       # 3 complete + the forming one
+                start = end - timedelta(minutes=15 * k)
+                px = 1.16 + 0.0001 * (start.minute / 15)
+                q = {"o": f"{px:.5f}", "h": f"{px + 0.0003:.5f}", "l": f"{px - 0.0003:.5f}", "c": f"{px:.5f}"}
+                out.append({"time": start.strftime("%Y-%m-%dT%H:%M:%S.000000000Z"), "complete": k > 0,
+                            "volume": 10, "bid": q, "ask": q})
+            return 200, {"granularity": "M15", "candles": out}
+        return super().__call__(method, url, headers, body)
+
+
+def test_live_loop_logs_every_new_oanda_candle():
+    """The 2026-12-02 practice run looked silent after start-up. This drives
+    the real feed + bot loop for one simulated hour against a clocked fake
+    OANDA and checks a 'bar' line is logged for each new 15-minute candle."""
+    from datetime import timedelta
+    from quant_lab.core.live import run_together
+    from quant_lab.forex.execution.oanda import OandaCandleFeed
+    t = [datetime(2026, 12, 2, 20, 14, 11, tzinfo=timezone.utc)]
+    fake = LiveOanda(lambda: t[0])
+    client = OandaClient("tok", "acc", transport=fake)
+    ad = OandaAdapter(client)
+    feed = OandaCandleFeed(client, "EUR_USD", "M15", warmup_count=3, clock=lambda: t[0])
+    bot, _ = build_forex_bot(LondonNYBreakout(), get_pair("EUR_USD"), broker=ad, db_path=":memory:",
+                             max_bar_age=timedelta(minutes=30), log_bars=True)
+
+    def sleep(sec):
+        t[0] += timedelta(seconds=30)
+    run_together([(bot, feed)], sleep=sleep, max_loops=200)
+    bars = [e["data"]["ts"] for e in bot.store.events("bar")]
+    assert bars[:4] == ["2026-12-02T20:15:00+00:00", "2026-12-02T20:30:00+00:00",
+                        "2026-12-02T20:45:00+00:00", "2026-12-02T21:00:00+00:00"]
+    assert bot.store.events("listening")[0]["data"]["next_bar_due"] == "2026-12-02T20:15:00+00:00"
+    assert not bot.store.events("feed_error") and not bot.store.events("stale_bar")
+
+
+def test_feed_errors_are_logged_not_silent():
+    from quant_lab.forex.execution.oanda import OandaCandleFeed
+    client = OandaClient("tok", "acc", transport=lambda *a: (503, {"errorMessage": "down"}))
+    feed = OandaCandleFeed(client, "EUR_USD", clock=lambda: datetime(2026, 12, 2, 20, 20, tzinfo=timezone.utc))
+    bot, _ = build_forex_bot(LondonNYBreakout(), get_pair("EUR_USD"), db_path=":memory:")
+    assert feed.next_bar() is None
+    bot.watch_feed(feed)
+    assert "down" in bot.store.events("feed_error")[0]["data"]["error"]
+    assert bot.store.events("feed_stale")
+
+
+def test_ctrl_c_stops_cleanly_so_restart_is_not_a_crash():
+    from quant_lab.core.live import DataFeed
+
+    class Interrupt(DataFeed):
+        def next_bar(self):
+            raise KeyboardInterrupt
+
+    bot, _ = build_forex_bot(LondonNYBreakout(), get_pair("EUR_USD"), db_path=":memory:")
+    bot.run(Interrupt())
+    assert bot.store.get("fsm_state") == "stopped"
+    assert bot.store.events("transition")[-1]["data"]["reason"] == "stopped by user (Ctrl+C)"
