@@ -107,6 +107,17 @@ PAPER_DEFAULT = ForexCostProfile(
         "USD_CHF": PairCosts(1.8,     7.73,   -13.48),
         "USD_CAD": PairCosts(2.2,     3.30,   -21.63),
         "EUR_JPY": PairCosts(1.8,     0.87,    -7.44),
+        # Crosses (added 2026-12-02): spreads are conservative estimates, not
+        # researched figures, and swaps are left at 0 (unknown), so they are
+        # flagged unverified. Backtests on OANDA bid/ask candles use the real
+        # recorded spread anyway; only the swap comes from here.
+        "EUR_GBP": PairCosts(1.6,     0.0,      0.0, verified=False),
+        "AUD_NZD": PairCosts(3.0,     0.0,      0.0, verified=False),
+        "EUR_CHF": PairCosts(2.0,     0.0,      0.0, verified=False),
+        "AUD_CAD": PairCosts(2.6,     0.0,      0.0, verified=False),
+        # Gold: spread in $0.01 "pips" (35 = $0.35/oz, an estimate); margin 5%
+        # (20:1, the UK/EU retail limit for gold); swaps unknown.
+        "XAU_USD": PairCosts(35.0,    0.0,      0.0, margin_rate=0.05, verified=False),
     },
 )
 

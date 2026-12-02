@@ -50,12 +50,18 @@ from quant_lab.core.overfit import deflated_sharpe, pbo  # noqa: E402
 from quant_lab.core.wfo import param_grid  # noqa: E402
 from quant_lab.forex.config import get_pair  # noqa: E402
 from quant_lab.forex.engine import run_backtest  # noqa: E402
-from quant_lab.forex.momentum import TRADING_DAYS, daily_panel, tsmom, xsmom  # noqa: E402
+from quant_lab.forex.momentum import TRADING_DAYS, carry_trade, daily_panel, tsmom, xsmom  # noqa: E402
 from quant_lab.forex.strategies import DonchianTrend, ForexHybrid, RangeReversion  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 MAJORS = ["EUR_USD", "GBP_USD", "AUD_USD", "USD_JPY", "USD_CHF", "USD_CAD", "EUR_JPY"]
-RATES = {"USD_JPY": 150.0}
+GOLD = "XAU_USD"
+CROSSES = ["EUR_GBP", "AUD_NZD", "EUR_CHF", "AUD_CAD"]
+# Fixed conversion rates for valuing cross-pair P&L and margin in USD (rough
+# 2016-2026 averages). They only scale position sizes; risk per trade is
+# still set from the stop.
+RATES = {"XAU_USD": 1800.0, "USD_JPY": 130.0, "EUR_USD": 1.12, "GBP_USD": 1.28, "AUD_USD": 0.70, "NZD_USD": 0.64,
+         "USD_CHF": 0.93, "USD_CAD": 1.32}
 EQ0 = 100_000.0
 
 
@@ -73,7 +79,7 @@ class Family:
 # ------------------------------------------------------------ helpers ----
 def _daily(eq: pd.Series) -> pd.Series:
     d = eq.resample("1D", label="right", closed="right").last().ffill()
-    d = d[d.index.dayofweek < 6]
+    d = d[d.index.dayofweek.isin([1, 2, 3, 4, 5])]  # same trading-day rows as momentum.daily_panel
     return d.diff().fillna(d.iloc[0] - EQ0) / EQ0
 
 
@@ -176,6 +182,8 @@ def analyse(fam: Family) -> None:
         "wfo_ret_10vol": float(scaled(oos).mean() * TRADING_DAYS * 100),
         "picks": picks, "cost_per_year": fam.cost_per_year[best], "trades_per_year": fam.trades_per_year[best],
         "median_trial_sharpe": float(np.nanmedian([ann_sharpe(m[c]) for c in m])),
+        # no selection at all: run every setting with an equal share of the risk
+        "blend_sharpe": ann_sharpe(m.mean(axis=1)),
     }
 
 
@@ -197,12 +205,12 @@ def write(fams: List[Family], path: Path) -> None:
         r = f.result
         rows += (f"<tr><th>{i}. {html.escape(f.name)}</th><td><b>{grade(r)}</b></td>"
                  f"<td>{r['wfo_sharpe']:.2f}</td><td>{r['wfo_ret_10vol']:+.1f}%</td><td>{r['wfo_dd_10vol']:.1f}%</td>"
-                 f"<td>{r['naive_sharpe']:.2f}</td><td>{r['median_trial_sharpe']:.2f}</td>"
+                 f"<td>{r['naive_sharpe']:.2f}</td><td>{r['median_trial_sharpe']:.2f}</td><td>{r['blend_sharpe']:.2f}</td>"
                  f"<td>{r['dsr']:.2f}</td><td>{r['pbo']:.2f}</td><td>{r['cost_per_year']:.1f}%</td>"
                  f"<td>{r['trades_per_year']:.0f}</td><td>{r['trials']}</td><td>{r['years']:.1f}</td></tr>")
     table = ("<table><thead><tr><th>Strategy</th><th>Grade</th><th>Walk-forward Sharpe</th>"
              "<th>WF return / yr at 10% vol</th><th>WF max DD at 10% vol</th><th>Naive best Sharpe</th>"
-             "<th>Median setting Sharpe</th><th>Deflated Sharpe (P real)</th><th>PBO</th>"
+             "<th>Median setting Sharpe</th><th>All-settings blend Sharpe</th><th>Deflated Sharpe (P real)</th><th>PBO</th>"
              "<th>Costs / yr (% equity)</th><th>Trades / yr</th><th>Settings tried</th><th>Years</th>"
              f"</tr></thead><tbody>{rows}</tbody></table>")
 
@@ -256,6 +264,9 @@ Above 0.5 is decent for a single forex strategy after costs. Above 1 is rare and
 shows how much hindsight flattered it.</p>
 <p><b>Median setting Sharpe</b>: if only one or two settings work and the rest lose, the edge is fragile.
 A real effect tends to work across a range of nearby settings.</p>
+<p><b>All-settings blend Sharpe</b>: run every setting at once, each with an equal slice of the risk, so nothing
+is picked. It can't be overfitted by choosing settings, so if it's clearly positive while walk-forward isn't, the
+idea may work but picking one setting is the weak point.</p>
 <p><b>Deflated Sharpe</b> is the probability that the naive best is better than the luckiest of the same number
 of strategies with no edge. Below 0.5: what luck alone would give you. Above 0.95: hard to explain by luck.</p>
 <p><b>PBO</b> (probability of backtest overfitting): how often the setting that looked best on one half of the
@@ -263,9 +274,10 @@ history ended up in the bottom half on the other. 0.5 means choosing by backtest
 <p><b>At 10% vol</b>: each strategy is resized to the same risk (10% annual volatility), so returns and drawdowns
 can be compared fairly.</p>
 <p><b>Caveats.</b> The hybrid has 2 years of data and the others have about 10, so its numbers are less certain.
-Swaps: trend following and mean reversion use one fixed swap table for the whole history. The two momentum
-portfolios have no swaps at all, because historical interest rates aren't available here, so <i>carry</i> isn't
-tested. Event-driven strategies size each pair at 0.5% risk on a shared $100k, and the per-currency exposure cap
+Swaps: trend following and mean reversion use one fixed swap table for the whole history (crosses: none).
+The three portfolio strategies (momentum, carry) earn or pay the real central-bank rate difference each night
+(BIS policy rates lagged one month) minus a 1% a year broker financing markup. That markup is an assumption: check
+your broker's actual financing charge. Event-driven strategies size each pair at 0.5% risk on a shared $100k, and the per-currency exposure cap
 the live bot uses isn't applied.</p>
 <h2>Each strategy</h2>{details}
 </main></body></html>"""
@@ -280,8 +292,17 @@ BLURBS = {
                 "channel, no target. Few trades, wide stops, so costs are small. Relies on currencies trending for weeks.",
     "range": "On 1-hour candles, when ADX says there is no trend, fade a close more than z standard deviations from "
              "the 20-50 hour average and aim for the average. Wins often but small, so the spread matters a lot.",
-    "tsmom": "Every pair is held long if it is up over the lookback, short if down, sized to equal volatility, "
+    "tsmom": "Every pair (and gold, when downloaded) is held long if it is up over the lookback, short if down, sized to equal volatility, "
              "rebalanced weekly or monthly. The textbook diversified trend portfolio.",
+    "carry": "Buy the currencies with the highest central-bank interest rates and sell the lowest, earning the rate "
+             "difference every night (BIS policy rates, lagged a month; 1% a year broker financing markup charged on "
+             "the notional). Optionally skip a leg that is already moving against you.",
+    "gold": "Donchian trend following on spot gold alone. Gold has had long, strong trends (2019-20, 2024-26) "
+            "driven by real interest rates, the dollar and central-bank buying, so it is the classic trend market. "
+            "One market means fewer trades and more luck in the result.",
+    "gold_range": "Hourly mean reversion on gold, as a contrast: if gold mostly trends, fading its stretches should fail.",
+    "range_x": "The same hourly mean-reversion rules on crosses between neighbouring economies (EUR/GBP, AUD/NZD, "
+               "EUR/CHF, AUD/CAD), which have long range-bound spells because the two economies move together.",
     "xsmom": "Rank the 7 currencies by their return against USD over the lookback. Buy the strongest, sell the "
              "weakest. Bets on relative strength persisting, not on direction.",
 }
@@ -290,7 +311,7 @@ BLURBS = {
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data-dir", default=str(HERE / "data" / "oanda"))
-    ap.add_argument("--only", default="", help="comma list of: hybrid,donchian,range,tsmom,xsmom")
+    ap.add_argument("--only", default="", help="comma list of: hybrid,donchian,gold,range,range_x,tsmom,xsmom,carry")
     ap.add_argument("--out", default=str(HERE / "reports" / "strategy_comparison.html"))
     a = ap.parse_args(argv)
     d = Path(a.data_dir)
@@ -298,7 +319,7 @@ def main(argv=None) -> int:
     want = lambda k: not only or k in only  # noqa: E731
 
     h4 = {}
-    for p in MAJORS:
+    for p in MAJORS + [GOLD]:
         try:
             h4[p] = load_candles(p, "H4", d)
         except SystemExit:
@@ -308,22 +329,43 @@ def main(argv=None) -> int:
     fams: List[Family] = []
     if want("tsmom"):
         print("time-series momentum", file=sys.stderr)
-        fams.append(vector_family("Time-series momentum (daily, 7 pairs)", BLURBS["tsmom"], tsmom,
+        fams.append(vector_family("Time-series momentum (daily, majors + gold)", BLURBS["tsmom"], tsmom,
                                   {"lookback": [21, 63, 126, 252], "rebalance": [5, 21]}, panel))
     if want("xsmom"):
         print("cross-currency momentum", file=sys.stderr)
         fams.append(vector_family("Cross-currency momentum (daily, 7 currencies)", BLURBS["xsmom"], xsmom,
                                   {"lookback": [21, 63, 126, 252], "n": [1, 2]}, panel))
+    if want("carry"):
+        print("carry", file=sys.stderr)
+        fams.append(vector_family("Carry trade (daily, 7 currencies)", BLURBS["carry"], carry_trade,
+                                  {"n": [1, 2], "rebalance": [5, 21], "mom_filter": [0, 63]}, panel))
     if want("donchian"):
         print("donchian trend", file=sys.stderr)
         fams.append(event_family("Donchian trend following (daily/4H, 7 pairs)", BLURBS["donchian"], DonchianTrend,
                                  {"entry_channel": [20, 55], "atr_stop": [2.0, 3.0], "signal_minutes": [240, 1440]},
                                  "H4", MAJORS, d))
+    if want("gold"):
+        print("gold trend", file=sys.stderr)
+        if panel is not None and GOLD in panel["close"]:
+            g = panel["close"][GOLD].pct_change().dropna()
+            BLURBS["gold"] += (f" Benchmark: simply buying and holding gold over the same period had a Sharpe of "
+                               f"{ann_sharpe(g):.2f}.")
+        fams.append(event_family("Gold trend following (XAU/USD, daily/4H)", BLURBS["gold"], DonchianTrend,
+                                 {"entry_channel": [20, 55], "atr_stop": [2.0, 3.0], "signal_minutes": [240, 1440]},
+                                 "H4", [GOLD], d))
+        fams.append(event_family("Gold range mean reversion (XAU/USD, 1H)", BLURBS["gold_range"], RangeReversion,
+                                 {"period": [20, 50], "z_entry": [2.0, 2.5], "adx_max": [20.0, 25.0]},
+                                 "H1", [GOLD], d))
     if want("range"):
         print("range reversion", file=sys.stderr)
         fams.append(event_family("Range mean reversion (1H, 7 pairs)", BLURBS["range"], RangeReversion,
                                  {"period": [20, 50], "z_entry": [2.0, 2.5], "adx_max": [20.0, 25.0]},
                                  "H1", MAJORS, d))
+    if want("range_x"):
+        print("range reversion on crosses", file=sys.stderr)
+        fams.append(event_family("Range mean reversion on crosses (1H, 4 crosses)", BLURBS["range_x"],
+                                 RangeReversion, {"period": [20, 50], "z_entry": [2.0, 2.5], "adx_max": [20.0, 25.0]},
+                                 "H1", CROSSES, d))
     if want("hybrid"):
         print("hybrid", file=sys.stderr)
         fams.append(event_family("Hybrid, the live bot (15m, EUR/USD)", BLURBS["hybrid"], ForexHybrid,
@@ -332,7 +374,8 @@ def main(argv=None) -> int:
         if not f.skipped:
             analyse(f)
             r = f.result
-            print(f"{f.name}: WF Sharpe {r['wfo_sharpe']:.2f}, naive {r['naive_sharpe']:.2f}, DSR {r['dsr']:.2f}, "
+            print(f"{f.name}: WF Sharpe {r['wfo_sharpe']:.2f}, naive {r['naive_sharpe']:.2f}, "
+                  f"blend {r['blend_sharpe']:.2f}, DSR {r['dsr']:.2f}, "
                   f"PBO {r['pbo']:.2f}, grade {grade(r)}", file=sys.stderr)
         else:
             print(f"{f.name}: skipped ({f.skipped})", file=sys.stderr)

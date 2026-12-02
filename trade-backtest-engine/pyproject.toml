@@ -23,6 +23,9 @@ dashboard = ["streamlit>=1.50", "altair>=5"]  # python run_dashboard.py
 [tool.setuptools]
 package-dir = {"" = "src"}
 
+[tool.setuptools.package-data]
+"quant_lab.forex" = ["data/*.csv"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
