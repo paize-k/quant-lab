@@ -18,7 +18,9 @@ Orders on your OANDA **practice** account (always on live OANDA candles):
 The live (real money) server needs --live *and* QL_CONFIRM_LIVE=yes.
 Emergency stop for every pair: add --kill.
 
-State is kept in forex_state.db. Alerts go to the webhook URL in the
+State is kept per mode so results never mix: forex_state.db (OANDA practice),
+forex_live.db (OANDA live), forex_paper.db (paper on live OANDA prices) and
+forex_synthetic.db (synthetic replays). --db overrides it. Alerts go to the webhook URL in the
 environment variable named by --webhook-env (default QL_WEBHOOK_URL).
 """
 
@@ -37,10 +39,18 @@ from quant_lab.core.env import load_env  # noqa: E402
 from quant_lab.core.live import HookedFeed, ReplayFeed, StateStore, run_together  # noqa: E402
 from quant_lab.forex.config import get_pair  # noqa: E402
 from quant_lab.forex.data.oanda import GRANULARITY  # noqa: E402
-from quant_lab.forex.execution import DEFAULT_DB, build_forex_bot  # noqa: E402
+from quant_lab.forex.execution import build_forex_bot  # noqa: E402
 from quant_lab.forex.strategies import (  # noqa: E402
     AsianRangeReversion, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
 )
+
+# Where each mode keeps its state, and the tag written on its orders and trades.
+MODES = {  # (broker, data, live) -> (database, source)
+    ("oanda", "oanda", False): ("forex_state.db", "oanda-practice"),
+    ("oanda", "oanda", True): ("forex_live.db", "oanda-live"),
+    ("paper", "oanda", False): ("forex_paper.db", "paper-oanda-prices"),
+    ("paper", "synthetic", False): ("forex_synthetic.db", "paper-synthetic"),
+}
 
 STRATEGIES = {"hybrid": ForexHybrid, "breakout": LondonNYBreakout, "pullback": MTFTrendPullback,
               "asian": AsianRangeReversion}
@@ -59,7 +69,7 @@ def main(argv=None) -> int:
     ap.add_argument("--days", type=int, default=30, help="synthetic days to replay")
     ap.add_argument("--warmup-bars", type=int, default=500)
     ap.add_argument("--balance", type=float, default=100_000.0, help="paper starting balance")
-    ap.add_argument("--db", default=DEFAULT_DB)
+    ap.add_argument("--db", default=None, help="state file (default depends on the mode, see above)")
     ap.add_argument("--webhook-env", default="QL_WEBHOOK_URL")
     ap.add_argument("--kill", action="store_true", help="flatten, cancel and halt every pair, then exit")
     a = ap.parse_args(argv)
@@ -78,12 +88,17 @@ def main(argv=None) -> int:
         print("Refusing the live server: set QL_CONFIRM_LIVE=yes to confirm real-money trading.",
               file=sys.stderr)
         return 2
+    if a.live and a.broker != "oanda":
+        print("--live needs --broker oanda.", file=sys.stderr)
+        return 2
+    default_db, source = MODES[(a.broker, a.data, a.live)]
+    a.db = a.db or default_db
     client = None
     if a.broker == "oanda" or a.data == "oanda":
         from quant_lab.forex.execution.oanda import OandaClient
         client = OandaClient(live=a.live)
 
-    store = StateStore(a.db, "forex")
+    store = StateStore(a.db, "forex", source)
     webhook = os.environ.get(a.webhook_env)
     runs = []
     for sym in [s.strip().upper() for s in a.pairs.split(",") if s.strip()]:
@@ -106,11 +121,13 @@ def main(argv=None) -> int:
         bot, broker = build_forex_bot(strat, pair, broker=broker, db_path=store,
                                       initial_balance=a.balance, webhook_url=webhook,
                                       max_bar_age=2 * bar_len if a.data == "oanda" else None,
-                                      log_bars=a.data == "oanda")
+                                      log_bars=a.data == "oanda", source=source)
         if a.kill:
             bot.start()
             bot.kill_switch("manual kill switch")
             continue
+        bot.report("run_config", source=source, broker=a.broker, data=a.data, strategy=a.strategy,
+                   granularity=a.granularity, db=a.db)
         hooks = [broker.on_bar] if hasattr(broker, "on_bar") else []
         if a.data == "oanda":
             from quant_lab.forex.execution.oanda import OandaCandleFeed

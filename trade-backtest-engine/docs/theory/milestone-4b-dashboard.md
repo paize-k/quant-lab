@@ -261,3 +261,67 @@ other than `hold`; a marker with no order next to it usually has an
 3. Recompute profit factor and the deepest drawdown for trades
    $+40, -20, -30, +15$.
    (Answer: $PF = 55/50 = 1.1$; equity $40, 20, -10, 5$; deepest drawdown $-50$.)
+
+---
+
+## 10. Update: keeping paper results out of broker results
+
+**What went wrong.** Every bot wrote to `forex_state.db` whatever it was
+trading against. A synthetic replay started by mistake therefore added 12
+made-up trades to the EUR_USD numbers that the OANDA practice bot also
+reports. It also overwrote that bot's *state* (trading day, start-of-day
+equity, loss streak). The breakers reset that state at the next real bar, but
+it should never have been shared.
+
+**Fix 1: one file per mode** (prevention). When `--db` isn't given:
+
+| Mode | State file | Tag on orders and trades |
+|---|---|---|
+| `--broker oanda` (practice) | `forex_state.db` | `oanda-practice` |
+| `--broker oanda --live` | `forex_live.db` | `oanda-live` |
+| paper on live OANDA prices | `forex_paper.db` | `paper-oanda-prices` |
+| paper on synthetic data | `forex_synthetic.db` | `paper-synthetic` |
+| futures `--broker ib` / `rithmic` | `futures_state.db` | `ib-paper` / `rithmic-paper` |
+| futures paper | `futures_paper.db` | `paper-synthetic` / `paper-csv` |
+
+The dashboard picks the matching file for you. Each run also writes a
+`run_config` event recording its broker, data source and strategy.
+
+**Fix 2: a `source` tag on every row** (labelling). `brackets` and `trades`
+gained a `source` column. Older files are upgraded in place the first time a
+bot opens them; their existing rows stay untagged.
+
+**Classifying untagged rows from evidence.** For rows written before the tag
+existed, `data.classify` reasons like this:
+
+1. A fill with a broker transaction id means a real broker. OANDA and IB
+   always send one; the paper broker never does.
+2. Fills with no transaction id mean paper.
+3. With no fills, look at the order id, which contains the bar's timestamp
+   (`EUR_USD-20260213T100000-9`). If that bar is more than a day older than
+   the moment the order was written, it must be a replay: a live bot only
+   ever trades the bar that just closed.
+4. Anything else is `unknown`.
+
+Unknown rows are **shown** with broker results and **never deleted**. When
+in doubt, the safe mistakes are "show too much" and "delete too little".
+
+**The Results to show switch** in the sidebar (broker by default, paper, or
+everything) filters cards, P&L, positions, orders, trades, problems and the
+event log.
+
+**Clean-up.** When a bot has finished paper orders, Monitor offers
+*Clear old paper and synthetic results*. You type CLEAR, and then it:
+
+1. copies the whole database to `<name>.<time>.bak` with SQLite's backup API,
+   which gives a consistent copy even while a bot is writing. To undo, rename
+   the copy back;
+2. deletes those orders and their fills, trades and events in **one
+   transaction**, so either everything is deleted or nothing is;
+3. never touches broker rows, unknown rows, open orders, or the bot's own
+   state.
+
+That transaction is the only thing in the dashboard that writes to a
+database. Tests: `test_classify_tagged_and_untagged_rows`,
+`test_views_keep_paper_out_of_broker_results` and
+`test_clear_paper_results_backs_up_and_never_touches_broker_rows`.

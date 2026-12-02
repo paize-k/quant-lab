@@ -12,6 +12,11 @@ Tables
 ``fills``     every execution the broker reported (the audit trail).
 ``trades``    one row per closed bracket with its net P&L.
 ``events``    JSON log of transitions, breaker trips and alerts.
+
+``brackets`` and ``trades`` carry a ``source`` column saying where the run
+traded (``oanda-practice``, ``paper-oanda-prices``, ``paper-synthetic``...),
+so paper results can never be mistaken for broker results. Files made before
+the column existed are upgraded in place (old rows get NULL).
 """
 
 from __future__ import annotations
@@ -47,6 +52,7 @@ CREATE TABLE IF NOT EXISTS events (
 """
 
 OPEN_STATUSES = ("pending", "open", "closing")
+SOURCE_TABLES = ("brackets", "trades")
 
 
 def _now() -> str:
@@ -57,14 +63,18 @@ class StateStore:
     """One SQLite file can hold several bots (e.g. one per FX pair), keyed by
     ``bot``. That is what lets the forex exposure cap see every pair."""
 
-    def __init__(self, path: Union[str, Path], bot: str) -> None:
-        self.path, self.bot = str(path), bot
+    def __init__(self, path: Union[str, Path], bot: str, source: Optional[str] = None) -> None:
+        self.path, self.bot, self.source = str(path), bot, source
         self.db = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         if self.path != ":memory:":
             self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
         self.db.executescript(_SCHEMA)
+        for table in SOURCE_TABLES:                       # upgrade older files
+            cols = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            if "source" not in cols:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN source TEXT")
 
     def close(self) -> None:
         self.db.close()
@@ -72,7 +82,7 @@ class StateStore:
     def for_bot(self, bot: str) -> "StateStore":
         """Another bot's view of the same file (shares the connection)."""
         other = object.__new__(StateStore)
-        other.path, other.bot, other.db = self.path, bot, self.db
+        other.path, other.bot, other.db, other.source = self.path, bot, self.db, self.source
         return other
 
     # ---------------------------------------------------------------- kv
@@ -95,10 +105,10 @@ class StateStore:
         legs = json.dumps([[l.qty, l.target] for l in b.legs])
         self.db.execute(
             "INSERT OR IGNORE INTO brackets(client_id, bot, symbol, side, order_type, entry_price, "
-            "stop, legs, open_legs, status, risk_money, tag, created, updated) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "stop, legs, open_legs, status, risk_money, tag, created, updated, source) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (b.client_id, self.bot, b.symbol, b.side, order_type, entry_price, b.stop, legs,
-             json.dumps(list(range(len(b.legs)))), "pending", risk_money, tag, now, now))
+             json.dumps(list(range(len(b.legs)))), "pending", risk_money, tag, now, now, self.source))
 
     def update_bracket(self, client_id: str, **fields: Any) -> None:
         if "open_legs" in fields:
@@ -132,6 +142,7 @@ class StateStore:
 
     # ------------------------------------------------------------- trades
     def add_trade(self, **t: Any) -> None:
+        t.setdefault("source", self.source)
         cols = ", ".join(t)
         self.db.execute(f"INSERT OR REPLACE INTO trades(bot, {cols}) VALUES(?{',?' * len(t)})",
                         (self.bot, *t.values()))
