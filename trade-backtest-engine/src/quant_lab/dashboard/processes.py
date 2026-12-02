@@ -48,6 +48,19 @@ GRANULARITIES = ("M1", "M5", "M15", "M30", "H1", "H4", "D")
 # with a broker, so its results and its bot state can't mix with real ones.
 FOREX_DBS = {("oanda", "oanda"): "forex_state.db", ("paper", "oanda"): "forex_paper.db",
              ("paper", "synthetic"): "forex_synthetic.db"}
+# The Donchian trend bot's basket (run_forex_bot.py docstring) and bar size.
+DONCHIAN_PAIRS = "EUR_USD,GBP_USD,AUD_USD,USD_JPY,USD_CHF,USD_CAD,EUR_JPY"
+STRATEGY_GRANULARITY = {"donchian": "H4"}
+
+
+def forex_default_db(strategy: str, broker: str, data: str) -> str:
+    """State file for a forex run; must match default_db() in run_forex_bot.py.
+    Donchian keeps its own files (forex_donchian.db on practice) so it never
+    shares a database with the hybrid bot."""
+    mode_db = FOREX_DBS[("oanda", "oanda") if broker == "oanda" else (broker, data)]
+    if strategy != "donchian":
+        return mode_db
+    return "forex_donchian.db" if mode_db == "forex_state.db" else mode_db.replace("forex_", "forex_donchian_", 1)
 FUTURES_DBS = {"paper": "futures_paper.db", "ib": "futures_state.db", "rithmic": "futures_state.db"}
 _PAIR = re.compile(r"^[A-Z]{3}_[A-Z]{3}$")
 
@@ -108,12 +121,9 @@ def forex_command(pairs: str = "EUR_USD", strategy: str = "hybrid", broker: str 
     _check(granularity, GRANULARITIES, "granularity")
     if broker == "oanda":
         data = "oanda"                    # a real account always trades live prices
-    if strategy == "donchian":            # its own candles and database unless chosen otherwise
+    if strategy == "donchian":            # its own candles unless chosen otherwise
         granularity = "H4" if granularity == "M15" else granularity
-        mode_db = FOREX_DBS[(broker, data)]
-        db = db or ("forex_donchian.db" if mode_db == "forex_state.db"
-                    else mode_db.replace("forex_", "forex_donchian_", 1))
-    db = db or FOREX_DBS[(broker, data)]
+    db = db or forex_default_db(strategy, broker, data)
     args = ["--pairs", ",".join(syms), "--strategy", strategy, "--broker", broker, "--data", data,
             "--granularity", granularity, "--db", _db_name(db)]
     if data == "synthetic":
