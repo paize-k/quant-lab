@@ -53,6 +53,7 @@ def build_futures_bot(
     bot_name: Optional[str] = None,
     max_bar_age: Optional[timedelta] = None,
     log_bars: bool = False,
+    source: Optional[str] = None,
 ) -> Tuple[LiveBot, BrokerAdapter]:
     """Returns ``(bot, broker)``. With ``broker=None`` you get a
     ``PaperBroker`` (feed its ``on_bar`` with each bar, see ``ReplayFeed``)."""
@@ -60,7 +61,7 @@ def build_futures_bot(
     model = futures_model(spec, limits, use_sessions, rth_only)
     broker = broker or PaperBroker(model, initial_balance)
     name = bot_name or spec.symbol
-    store = StateStore(db_path, name)
+    store = StateStore(db_path, name, source)
     cfg = BotConfig(
         name=name, symbol=spec.symbol, risk_per_trade=limits.risk_per_trade,
         scale_out=ScaleOutRule(limits.scale_out_r, limits.scale_out_fraction,

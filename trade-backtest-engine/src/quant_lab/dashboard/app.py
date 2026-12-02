@@ -26,7 +26,7 @@ import streamlit as st
 
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard.processes import (
-    FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
+    FOREX_DBS, FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_DBS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
     BotManager, CommandError, forex_command, futures_command, pretty_log,
 )
 
@@ -104,7 +104,12 @@ DB = WORKDIR / db_name
 TZ = st.sidebar.selectbox("Show times in", ["Europe/London", "UTC", "America/New_York", "America/Chicago"])
 REFRESH = st.sidebar.select_slider("Auto-refresh", options=[0, 5, 10, 30, 60], value=10,
                                    format_func=lambda s: "off" if s == 0 else f"every {s}s")
-st.sidebar.caption("The dashboard only *reads* the database, so it is safe to leave open while bots run.")
+VIEWS = {D.VIEW_BROKER: "Broker only (OANDA / IB)", D.VIEW_PAPER: "Paper and synthetic only", D.VIEW_ALL: "Everything"}
+VIEW = st.sidebar.radio("Results to show", list(VIEWS), format_func=VIEWS.get,
+                        help="Every order and trade is tagged with where it ran. Paper and synthetic "
+                             "replays are hidden by default so they can't distort broker results.")
+st.sidebar.caption("The dashboard only *reads* the database (except the clean-up button, which "
+                   "backs it up first), so it is safe to leave open while bots run.")
 
 tab_mon, tab_ctl, tab_rep = st.tabs(["Monitor", "Control", "Reports"])
 
@@ -118,14 +123,14 @@ def monitor() -> None:
                 "(or `python run_forex_bot.py` in a terminal) and it will appear here.")
         return
     runs = manager().runs()
-    st.caption(f"Updated {datetime.now().strftime('%H:%M:%S')}")
+    st.caption(f"Updated {datetime.now().strftime('%H:%M:%S')} · showing {VIEWS[VIEW].lower()}")
 
     # ---- one card per bot
     cols = st.columns(min(len(bots), 4))
     statuses = {}
     for i, bot in enumerate(bots):
         s = statuses[bot] = bot_status(DB, bot, runs)
-        t = D.trades(DB, bot)
+        t = D.in_view(D.trades(DB, bot), VIEW)
         day_start = pd.Timestamp(s["kv"]["trading_day"], tz="UTC") if s["kv"].get("trading_day") else None
         m = D.summary(t, day_start)
         with cols[i % len(cols)].container(border=True):
@@ -143,7 +148,7 @@ def monitor() -> None:
     bot = st.selectbox("Bot details", bots, key="mon_bot")
     s = statuses[bot]
     kv = s["kv"]
-    t = D.trades(DB, bot)
+    t = D.in_view(D.trades(DB, bot), VIEW)
     day_start = pd.Timestamp(kv["trading_day"], tz="UTC") if kv.get("trading_day") else None
     m = D.summary(t, day_start)
 
@@ -165,7 +170,7 @@ def monitor() -> None:
         st.caption(" · ".join(extra))
 
     st.subheader("Open positions and working orders")
-    pos = D.open_positions(DB, bot)
+    pos = D.in_view(D.open_positions(DB, bot), VIEW)
     if pos.empty:
         st.write("Flat: nothing open.")
     else:
@@ -207,14 +212,14 @@ def monitor() -> None:
                          width="stretch", height=220)
 
     st.subheader("Orders")
-    o = D.orders(DB, bot)
+    o = D.in_view(D.orders(DB, bot), VIEW)
     if o.empty:
         st.write("No orders sent yet.")
     else:
         st.dataframe(with_local_times(o.drop(columns=["bot"]), TZ), hide_index=True, width="stretch")
 
     st.subheader("Problems: rejections, blocks and warnings")
-    p = D.problems(DB, bot)
+    p = hide_other_view(D.problems(DB, bot))
     if p.empty:
         st.success("None recorded.")
     else:
@@ -228,12 +233,48 @@ def monitor() -> None:
         st.dataframe(with_local_times(t.iloc[::-1].drop(columns=["bot"]), TZ), hide_index=True,
                      width="stretch")
 
+    if st.session_state.get("cleared"):
+        st.success(st.session_state["cleared"])
+    paper_ids = D.paper_results(DB, bot)
+    if paper_ids:
+        cleanup(bot, len(paper_ids))
+
     with st.expander("Full event log"):
         kinds = st.multiselect("Only these events", sorted(
             set(D.events(DB, bot, limit=2000)["kind"])), key="ev_kinds")
-        ev = D.events(DB, bot, kinds=kinds or None, limit=500)
+        ev = hide_other_view(D.events(DB, bot, kinds=kinds or None, limit=500))
         st.dataframe(with_local_times(ev[["ts", "level", "kind", "details"]], TZ), hide_index=True,
                      width="stretch")
+
+
+def hide_other_view(ev: pd.DataFrame) -> pd.DataFrame:
+    """Drop events about orders outside the chosen view (events with no
+    order id, such as state transitions, are kept)."""
+    if VIEW == D.VIEW_ALL or ev.empty:
+        return ev
+    src = D.classify(DB)
+    def keep(data) -> bool:
+        cid = data.get("client_id") if isinstance(data, dict) else None
+        if not cid:
+            return True
+        g = D.source_group(src.get(cid))
+        return g == D.VIEW_PAPER if VIEW == D.VIEW_PAPER else g != D.VIEW_PAPER
+    return ev[[keep(d) for d in ev["data"]]]
+
+
+def cleanup(bot: str, n: int) -> None:
+    with st.expander(f"🧹 Clear old paper and synthetic results ({n} finished orders)"):
+        st.write(f"Deletes {bot}'s **finished** paper and synthetic-replay orders from `{db_name}`, "
+                 "with their fills, trades and events. Broker (OANDA / IB) results, open orders and "
+                 "anything of unknown origin are never touched. A full backup of the file is saved "
+                 "next to it first (`*.bak`; rename it back to undo).")
+        confirm = st.text_input("Type CLEAR to confirm", key=f"clear_{bot}")
+        if st.button("Clear paper results", disabled=confirm != "CLEAR", key=f"clear_btn_{bot}"):
+            res = D.clear_paper_results(DB, bot)
+            st.session_state["cleared"] = (
+                f"Removed {res['orders']} paper orders, {res['trades']} trades, {res['fills']} fills and "
+                f"{res['events']} events from {bot}. Backup: `{Path(res['backup']).name}`")
+            st.rerun()
 
 
 with tab_mon:
@@ -314,9 +355,10 @@ with tab_ctl:
                                   disabled=fx_mode != "paper, synthetic data")
         fx_bal = f5.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fx_bal",
                                  disabled=fx_mode == "OANDA practice account")
-        fx_db = st.text_input("Database", "forex_state.db", key="fx_db")
         broker = "oanda" if fx_mode == "OANDA practice account" else "paper"
         data = "synthetic" if fx_mode == "paper, synthetic data" else "oanda"
+        fx_db = st.text_input("Database", FOREX_DBS[(broker, data)], key=f"fx_db_{broker}_{data}",
+                              help="each mode has its own file so paper results never mix with OANDA's")
         if broker == "oanda":
             st.info("Sends real orders to your OANDA **practice** account.")
         start_ui(lambda: forex_command(pairs, fx_strat, broker, data, gran, fx_days, fx_bal, fx_db), "fx")
@@ -333,7 +375,7 @@ with tab_ctl:
         fu_bal = g6.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fu_bal",
                                  disabled=fu_broker != "paper")
         g7, g8 = st.columns(2)
-        fu_db = g7.text_input("Database", "futures_state.db", key="fu_db")
+        fu_db = g7.text_input("Database", FUTURES_DBS[fu_broker], key=f"fu_db_{fu_broker}")
         port = g8.number_input("IB API port", 1, 65535, 4002, key="fu_port", disabled=fu_broker != "ib")
         if fu_broker == "ib":
             st.info("Needs IB Gateway running and `pip install ib_async`. Port 4002 is Gateway's paper port.")
