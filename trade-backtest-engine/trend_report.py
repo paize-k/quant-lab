@@ -119,6 +119,11 @@ def verdict(port_wf: Dict[str, float], per_pair: Dict[str, Dict[str, float]]) ->
     s = (f"Walk-forward portfolio (unseen data only): {port_wf['Return %']:+.1f}%, Sharpe {port_wf['Sharpe']:.2f}, "
          f"max drawdown {port_wf['Max DD %']:.1f}%, {port_wf['Trades']:.0f} trades. "
          f"{len(pos)} of {len(per_pair)} pairs made money out-of-sample.")
+    total = sum(r["Net P&L"] for r in per_pair.values())
+    top = max(per_pair, key=lambda k: per_pair[k]["Net P&L"]) if per_pair else None
+    if top and total > 0 and per_pair[top]["Net P&L"] > 0.75 * total:
+        s += (f" Most of the profit came from {top}, so the result leans on one market's trends "
+              "rather than a broad edge.")
     if port_wf["Trades"] < 30:
         s += " Too few trades to judge: download more history."
     elif port_wf["Sharpe"] > 0.5 and port_wf["Net P&L"] > 0:
