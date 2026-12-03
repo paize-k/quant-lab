@@ -33,8 +33,11 @@ practice API. Run it on practice first and compare with the OANDA web app.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,7 +48,9 @@ import pandas as pd
 
 from quant_lab.core.data import bars_from_dataframe
 from quant_lab.core.env import load_env
-from quant_lab.core.live.broker import BrokerAdapter, BrokerError
+from quant_lab.core.live.broker import (
+    BrokerAdapter, BrokerAuthError, BrokerConnectionError, BrokerError,
+)
 from quant_lab.core.live.feed import DataFeed
 from quant_lab.core.live.types import (
     AccountSnapshot, BracketRequest, BrokerPosition, Fill, FillKind, merge_entry_fills,
@@ -67,22 +72,63 @@ REASON_KIND = {
 
 
 def _urllib_transport(timeout: float) -> Transport:
+    """Real HTTP transport. Network failures come out as
+    ``BrokerConnectionError``; ``sent`` says whether the request may have
+    reached OANDA (needed to decide if an order is safe to send again)."""
     def send(method, url, headers, body):
         req = urllib.request.Request(url, data=body, method=method, headers=dict(headers))
         try:
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.status, json.loads(r.read() or b"{}")
+                raw = r.read()
+            try:
+                return r.status, json.loads(raw or b"{}")
+            except ValueError as e:     # cut-off body: the request did reach OANDA
+                raise BrokerConnectionError(f"unreadable reply from OANDA: {e}", sent=True) from e
         except urllib.error.HTTPError as e:
             try:
                 return e.code, json.loads(e.read() or b"{}")
-            except ValueError:
+            except (ValueError, OSError):
                 return e.code, {"errorMessage": str(e)}
+        except urllib.error.URLError as e:
+            # Raised while connecting (DNS, refused, reset or timed-out TLS
+            # handshake): nothing reached OANDA yet.
+            raise BrokerConnectionError(f"network: {e.reason}", sent=False) from e
+        except (OSError, http.client.HTTPException) as e:
+            # Raised while waiting for / reading the reply (reset, timeout,
+            # remote closed): OANDA may have acted on the request.
+            raise BrokerConnectionError(f"network: {e!r}", sent=True) from e
     return send
 
 
+def _print_retry(info: Mapping[str, Any]) -> None:
+    """Default retry notice: one JSON line on stderr, which the dashboard log shows."""
+    print(json.dumps({"ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                      "level": "WARNING", "event": "network_retry", **info}), file=sys.stderr, flush=True)
+
+
 class OandaClient:
+    """Thin v20 REST client with retries for network trouble.
+
+    A failed request is tried again up to ``retries`` times in total, waiting
+    ``backoff``, ``2*backoff``, ``4*backoff``... seconds in between, when it
+    failed *transiently*:
+
+    * the connection failed before the request went out (reset, TLS
+      handshake timeout, DNS): safe to resend for every method;
+    * the connection broke after it went out, or OANDA answered 5xx/429:
+      resent only for ``GET``, which changes nothing. An order or a close is
+      not resent blind; the bot finds out what happened on its next poll.
+
+    401/403 raise ``BrokerAuthError`` at once; other 4xx raise ``BrokerError``.
+    When retries run out the caller gets ``BrokerConnectionError``.
+    """
+
+    default_sleep = staticmethod(time.sleep)   # tests swap this out
+
     def __init__(self, token: Optional[str] = None, account_id: Optional[str] = None, live: bool = False,
-                 transport: Optional[Transport] = None, timeout: float = 10.0) -> None:
+                 transport: Optional[Transport] = None, timeout: float = 10.0, retries: int = 3,
+                 backoff: float = 2.0, sleep: Optional[Callable[[float], None]] = None,
+                 on_retry: Optional[Callable[[Mapping[str, Any]], None]] = _print_retry) -> None:
         if not (token and account_id):
             load_env()
         self.token = token or os.environ.get("OANDA_API_TOKEN", "")
@@ -91,6 +137,8 @@ class OandaClient:
             raise BrokerError("set OANDA_API_TOKEN and OANDA_ACCOUNT_ID (in .env, see .env.example)")
         self.base = LIVE if live else PRACTICE
         self.send = transport or _urllib_transport(timeout)
+        self.retries, self.backoff, self.on_retry = max(1, retries), backoff, on_retry
+        self.sleep = sleep or self.default_sleep
 
     def request(self, method: str, path: str, params: Optional[Mapping[str, Any]] = None,
                 body: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
@@ -99,10 +147,31 @@ class OandaClient:
             url += "?" + urllib.parse.urlencode(params)
         headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
                    "Accept-Datetime-Format": "RFC3339"}
-        status, data = self.send(method, url, headers, json.dumps(body).encode() if body else None)
-        if status >= 400:
-            raise BrokerError(f"OANDA {status}: {data.get('errorMessage', data)}")
-        return data
+        payload = json.dumps(body).encode() if body else None
+        safe_to_resend = method.upper() == "GET"
+        attempt = 0
+        while True:
+            attempt += 1
+            try:
+                status, data = self.send(method, url, headers, payload)
+            except BrokerConnectionError as e:
+                err, retry = e, safe_to_resend or not e.sent
+            else:
+                if status < 400:
+                    return data
+                msg = f"OANDA {status}: {data.get('errorMessage', data) if isinstance(data, dict) else data}"
+                if status in (401, 403):
+                    raise BrokerAuthError(msg + " (check OANDA_API_TOKEN and the account id in .env)")
+                if status < 500 and status != 429:
+                    raise BrokerError(msg)
+                err, retry = BrokerConnectionError(msg, sent=True), safe_to_resend
+            if not retry or attempt >= self.retries:
+                raise err
+            wait = self.backoff * 2 ** (attempt - 1)
+            if self.on_retry:
+                self.on_retry({"method": method, "path": path.split("?")[0], "attempt": attempt,
+                               "of": self.retries, "wait_s": wait, "error": str(err)})
+            self.sleep(wait)
 
 
 def _ts(s: str) -> datetime:
@@ -375,6 +444,8 @@ class OandaCandleFeed(DataFeed):
                 self.last_error = None
             else:
                 self.last_error = f"{self.instrument} not tradeable (market closed?)"
+        except BrokerAuthError:
+            raise                               # bad token: stop loudly, retrying won't help
         except BrokerError as e:
             self.last_error = f"pricing: {e}"   # stays stale; the breaker blocks entries
 
@@ -385,6 +456,8 @@ class OandaCandleFeed(DataFeed):
             return None
         try:
             new = [b for b in self._bars(3) if self.last_bar_ts is None or b.ts > self.last_bar_ts]
+        except BrokerAuthError:
+            raise
         except BrokerError as e:
             self.last_error = f"candles: {e}"
             return None

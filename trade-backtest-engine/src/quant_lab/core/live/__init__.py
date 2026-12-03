@@ -10,7 +10,9 @@ risk rules live in ``quant_lab.futures.execution`` and
 from quant_lab.core.live.alerts import JsonFormatter, Reporter, WebhookAlerter, json_logger
 from quant_lab.core.live.bot import BotConfig, LiveBot, run_together
 from quant_lab.core.live.breakers import BreakerConfig, CircuitBreakers
-from quant_lab.core.live.broker import BrokerAdapter, BrokerError
+from quant_lab.core.live.broker import (
+    BrokerAdapter, BrokerAuthError, BrokerConnectionError, BrokerError,
+)
 from quant_lab.core.live.feed import DataFeed, HookedFeed, ReplayFeed
 from quant_lab.core.live.paper import PaperBroker
 from quant_lab.core.live.state_machine import BotState, IllegalTransition, StateMachine
@@ -21,7 +23,7 @@ from quant_lab.core.live.types import (
 
 __all__ = [
     "AccountSnapshot", "BotConfig", "BotState", "BracketRequest", "BreakerConfig", "BrokerAdapter",
-    "BrokerError", "BrokerPosition", "CircuitBreakers", "DataFeed", "Fill", "FillKind",
+    "BrokerAuthError", "BrokerConnectionError", "BrokerError", "BrokerPosition", "CircuitBreakers", "DataFeed", "Fill", "FillKind",
     "HookedFeed", "IllegalTransition", "JsonFormatter", "Leg", "LiveBot", "PaperBroker", "ReplayFeed", "Reporter",
     "StateMachine", "StateStore", "WebhookAlerter", "WorkingBracket", "json_logger", "run_together",
 ]
