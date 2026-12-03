@@ -70,12 +70,19 @@ class Reporter:
     """One call that logs JSON, records the event in SQLite and alerts."""
 
     def __init__(self, bot: str, store, logger: Optional[logging.Logger] = None,
-                 alerter: Optional[WebhookAlerter] = None) -> None:
+                 alerter: Optional[WebhookAlerter] = None, notifier=None) -> None:
         self.bot, self.store = bot, store
         self.log = logger or json_logger(f"quant_lab.live.{bot}")
         self.alerter = alerter or WebhookAlerter(None)
+        # Anything with notify(bot, event, level, fields), e.g. TelegramNotifier.
+        self.notifier = notifier
 
     def __call__(self, event: str, level: str = "info", /, **fields: Any) -> None:
         self.log.log(_LEVELS[level], event, extra={"fields": {"bot": self.bot, "event": event, **fields}})
         self.store.log_event(event, level, **fields)
         self.alerter.send(level, f"[{self.bot}] {event}", **fields)
+        if self.notifier is not None:
+            try:
+                self.notifier.notify(self.bot, event, level, fields)
+            except Exception:  # noqa: BLE001 - alerts must never take the bot down
+                pass
