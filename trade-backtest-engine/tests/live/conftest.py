@@ -16,3 +16,10 @@ def quiet_logs(monkeypatch):
     buf = io.StringIO()
     monkeypatch.setattr(alerts, "json_logger", lambda name, stream=None, level=20: json_logger(name, buf, level))
     return buf
+
+
+@pytest.fixture(autouse=True)
+def no_retry_waits(monkeypatch):
+    """OANDA client retries wait for real by default; not in tests."""
+    from quant_lab.forex.execution import oanda
+    monkeypatch.setattr(oanda.OandaClient, "default_sleep", staticmethod(lambda s: None))
