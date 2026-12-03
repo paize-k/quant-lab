@@ -16,7 +16,7 @@ lives.
 | [Milestone 4b: bot dashboard](milestone-4b-dashboard.md) | Processes vs threads, stopping a process with signals (Ctrl+C / Ctrl+Break), SQLite WAL and read-only readers, Streamlit's rerun model, win rate, profit factor, equity curve and drawdown |
 | [Milestone 5a: macro and event filters](milestone-5-macro-filters.md) | Point-in-time data and look-ahead, the economic calendar and daylight saving, carry and rate differentials, the DXY formula, COT positioning index, why filters can't create an edge (the √f effect), random-filter controls, block bootstrap p-values, multiple testing |
 | [Milestone 5b: Donchian paper bot](milestone-5b-donchian-paper-bot.md) | Running the macro-filtered Donchian bot on OANDA practice, live filter checks and fail-open, the daily refresh job, why a separate sub-account, how long a paper test takes to mean anything (Sharpe standard error) |
-| [Network resilience](network-resilience.md) | Transient vs permanent errors, exponential backoff, idempotency (why orders are not resent blind), not losing or replaying a bar, the auto-restart launcher |
+| [Milestone 5c: volume profile ledges](milestone-5c-volume-profile-ledges.md) | Volume profiles from 1-minute bars, POC and value area, LVNs ("ledges"), 30-minute TPO and acceptance, single prints, SMT/ISMT divergence, turning a discretionary model into rules, random-level and random-direction controls, the how-to-review guide for that PR |
 
 Code paths are relative to `trade-backtest-engine/`. Chapters 1 to 4 describe
 the Milestone 2 code (PR #2), so some linked files only exist on `main` once
