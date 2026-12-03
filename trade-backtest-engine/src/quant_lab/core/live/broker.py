@@ -18,6 +18,25 @@ class BrokerError(RuntimeError):
     """A broker rejected or failed a request."""
 
 
+class BrokerConnectionError(BrokerError):
+    """The broker could not be reached, or answered with a server error
+    (connection reset, TLS handshake timeout, DNS failure, HTTP 5xx/429).
+    Transient: the request is worth trying again later, and the bot keeps
+    running. Raised only after the adapter's own retries ran out.
+
+    ``sent`` is False when the failure happened before the request left
+    (e.g. the TLS handshake), so the broker cannot have acted on it."""
+
+    def __init__(self, message: str, sent: bool = True) -> None:
+        super().__init__(message)
+        self.sent = sent
+
+
+class BrokerAuthError(BrokerError):
+    """The broker refused our credentials (HTTP 401/403). Never retried and
+    never swallowed: the bot stops loudly, because waiting will not fix it."""
+
+
 class BrokerAdapter(ABC):
     name: str = "broker"
 

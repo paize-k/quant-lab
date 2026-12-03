@@ -16,6 +16,13 @@ The strategy class is the very same object the backtester runs. Only the
 plumbing around it changes, which is why paper results can be checked
 against the backtest.
 
+Network drops: a ``BrokerConnectionError`` (the broker unreachable after
+the adapter's own retries) never kills the loop. If it happens before the
+strategy has seen the bar (reading fills or the account), the bar is kept
+and tried again a few seconds later; after that point the bar is done and
+the next one carries on. Open positions keep their server-side stops the
+whole time. Auth errors and real bugs still stop the bot.
+
 Crash safety: a bracket is written to SQLite as ``pending`` *before* it is
 sent, and its client id is deterministic, so after a crash ``reconcile``
 compares the database with the broker and either resumes or halts for a
@@ -32,13 +39,17 @@ from typing import Any, Callable, Dict, List, Optional
 from quant_lab.core.engine import ScaleOutRule, quote
 from quant_lab.core.live.alerts import Reporter
 from quant_lab.core.live.breakers import BreakerConfig, CircuitBreakers
-from quant_lab.core.live.broker import BrokerAdapter, BrokerError
+from quant_lab.core.live.broker import BrokerAdapter, BrokerConnectionError, BrokerError
 from quant_lab.core.live.feed import DataFeed
 from quant_lab.core.live.state_machine import BotState, StateMachine
 from quant_lab.core.live.store import StateStore
 from quant_lab.core.live.types import BracketRequest, Fill, FillKind, Leg, WorkingBracket
 from quant_lab.core.strategy import BaseStrategy, StrategyState
 from quant_lab.core.types import Bar, Position, Side, Signal, SignalAction
+
+# Seconds to wait before offering a bar again after a network drop (on top
+# of the broker adapter's own retries).
+NETWORK_RETRY_PAUSE = 5.0
 
 # guard(symbol, side, risk_money, equity) -> reason to block, or None
 EntryGuard = Callable[[str, int, float, float], Optional[str]]
@@ -74,6 +85,8 @@ class LiveBot:
         self.last_bar: Optional[Bar] = None
         self._stale_bar = False
         self._feed_error: Optional[str] = None
+        self._committed: Optional[Bar] = None   # last bar the strategy has seen
+        self._net_down = False
 
     # ================================================================ life
     def _on_transition(self, old: BotState, new: BotState, reason: str) -> None:
@@ -156,16 +169,21 @@ class LiveBot:
         self.start(feed.warmup())
         self._announce(feed)
         n = 0
+        pending: Optional[Bar] = None
         try:
             while self.fsm.state not in (BotState.HALTED, BotState.STOPPED):
-                bar = feed.next_bar()
+                bar = pending if pending is not None else self.next_bar(feed)
+                pending = None
                 self.watch_feed(feed)
                 if bar is None:
                     if feed.finished:
                         break
                     sleep(poll_seconds)
                     continue
-                self.step(bar, now=feed.now())
+                if not self.try_step(bar, now=feed.now()):
+                    pending = bar
+                    sleep(max(poll_seconds, NETWORK_RETRY_PAUSE))
+                    continue
                 n += 1
                 if max_bars is not None and n >= max_bars:
                     break
@@ -177,6 +195,33 @@ class LiveBot:
             raise
         if self.fsm.state is not BotState.HALTED:
             self.stop("feed finished" if feed.finished else "loop ended")
+
+    def next_bar(self, feed: DataFeed) -> Optional[Bar]:
+        """``feed.next_bar()``, but a network drop means "no bar yet"."""
+        try:
+            bar = feed.next_bar()
+        except BrokerConnectionError as e:
+            self._network_down(e, where="feed")
+            return None
+        return bar
+
+    def try_step(self, bar: Bar, now: Optional[datetime] = None) -> bool:
+        """``step`` that survives a network drop. Returns False when the bar
+        should be offered again (the strategy has not seen it yet)."""
+        try:
+            self.step(bar, now=now)
+        except BrokerConnectionError as e:
+            retry = self._committed is not bar
+            self._network_down(e, where="step", bar_ts=bar.ts.isoformat(), retry_bar=retry)
+            return not retry
+        if self._net_down:
+            self._net_down = False
+            self.report("network_ok")
+        return True
+
+    def _network_down(self, e: BrokerConnectionError, **info: Any) -> None:
+        self._net_down = True
+        self.report("network_error", "warning", error=str(e), **info)
 
     def _announce(self, feed: DataFeed) -> None:
         nxt = getattr(feed, "next_due", None)
@@ -198,9 +243,10 @@ class LiveBot:
     def step(self, bar: Bar, now: Optional[datetime] = None) -> None:
         if self.fsm.state in (BotState.HALTED, BotState.STOPPED, BotState.STARTING, BotState.RECONCILING):
             return
-        self.last_bar = bar
-        self.bars_seen += 1
-        self.store.set(bars_seen=self.bars_seen, last_bar_ts=bar.ts.isoformat())
+        if self.last_bar is not bar:          # not a retry of a bar a network drop interrupted
+            self.last_bar = bar
+            self.bars_seen += 1
+            self.store.set(bars_seen=self.bars_seen, last_bar_ts=bar.ts.isoformat())
 
         # 1. fills
         for f in self.broker.poll_fills():
@@ -208,6 +254,8 @@ class LiveBot:
         # 2. housekeeping
         self._expire_entries()
         acct = self.broker.account()
+        # Past here the bar is used up: a later network error does not replay it.
+        self._committed = bar
         if self.breakers.on_bar(bar.ts, acct.equity):
             self.report("breaker", "warning", reason=self.breakers.lock_reason, equity=acct.equity)
         # 3. session flatten
@@ -415,19 +463,24 @@ def run_together(pairs: List["tuple[LiveBot, DataFeed]"], poll_seconds: float = 
 
 def _loop_together(pairs, poll_seconds, sleep, max_loops) -> None:
     loops = 0
+    pending: Dict[int, Bar] = {}      # bars a network drop interrupted, per bot
     while True:
         live = [(b, f) for b, f in pairs if b.fsm.state not in (BotState.HALTED, BotState.STOPPED)]
         if not live or all(f.finished for _, f in live):
             break
         got = False
         for bot, feed in live:
-            bar = feed.next_bar()
+            bar = pending.pop(id(bot), None) or bot.next_bar(feed)
             bot.watch_feed(feed)
             if bar is not None:
-                bot.step(bar, now=feed.now())
-                got = True
+                if bot.try_step(bar, now=feed.now()):
+                    got = True
+                else:
+                    pending[id(bot)] = bar
         loops += 1
         if max_loops is not None and loops >= max_loops:
             break
-        if not got:
+        if pending:
+            sleep(max(poll_seconds, NETWORK_RETRY_PAUSE))
+        elif not got:
             sleep(poll_seconds)
