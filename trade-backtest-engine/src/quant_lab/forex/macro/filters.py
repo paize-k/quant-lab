@@ -37,6 +37,7 @@ import pandas as pd
 
 from quant_lab.core.strategy import BaseStrategy, StrategyState
 from quant_lab.core.types import Bar, Signal, SignalAction
+from quant_lab.forex.config.pairs import is_index
 from quant_lab.forex.macro.calendar import EventCalendar
 from quant_lab.forex.macro.cot import CotBook
 from quant_lab.forex.macro.pit import PointInTime
@@ -114,8 +115,8 @@ class DxyTrendFilter(TradeFilter):
 
     def allows(self, pair: str, side: int, ts: datetime) -> bool:
         usd = exposures(pair, side).get("USD")
-        if usd is None:
-            return True                      # no dollar in the pair
+        if usd is None or is_index(pair):
+            return True                      # no dollar in the pair, or an index priced in dollars
         t = self.trend.asof(ts)
         return t is None or not np.isfinite(t) or t == 0 or usd == t
 

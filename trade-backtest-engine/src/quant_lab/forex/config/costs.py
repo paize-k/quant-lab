@@ -118,6 +118,30 @@ PAPER_DEFAULT = ForexCostProfile(
         # Gold: spread in $0.01 "pips" (35 = $0.35/oz, an estimate); margin 5%
         # (20:1, the UK/EU retail limit for gold); swaps unknown.
         "XAU_USD": PairCosts(35.0,    0.0,      0.0, margin_rate=0.05, verified=False),
+        # Wider trend universe (added 2026-12-03). Spreads are rough retail
+        # estimates (OANDA's BVI page shows GBP/JPY 1.0 and NZD/USD 1.4 "from"
+        # spreads; typical is wider) and swaps 0 (unknown), so unverified. The
+        # backtests use the recorded bid/ask spread and model financing from
+        # policy rates (universe_lab.py), so neither number feeds a backtest.
+        "NZD_USD": PairCosts(2.0,     0.0,      0.0, verified=False),
+        "GBP_JPY": PairCosts(3.0,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "AUD_JPY": PairCosts(2.2,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "CAD_JPY": PairCosts(2.6,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "CHF_JPY": PairCosts(3.0,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "NZD_JPY": PairCosts(3.0,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "GBP_CHF": PairCosts(3.5,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "EUR_AUD": PairCosts(2.6,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "GBP_AUD": PairCosts(3.5,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "EUR_CAD": PairCosts(2.8,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "GBP_CAD": PairCosts(4.0,     0.0,      0.0, margin_rate=0.05, verified=False),
+        "EUR_NZD": PairCosts(4.0,     0.0,      0.0, margin_rate=0.05, verified=False),
+        # Index CFDs: spread in index points, margin 5% (20:1, the UK/EU
+        # retail limit for major indices). Financing is reference rate +/- 2.5%.
+        "SPX500_USD": PairCosts(0.5,  0.0,      0.0, margin_rate=0.05, verified=False),
+        "NAS100_USD": PairCosts(1.5,  0.0,      0.0, margin_rate=0.05, verified=False),
+        "US30_USD": PairCosts(3.0,    0.0,      0.0, margin_rate=0.05, verified=False),
+        "DE30_EUR": PairCosts(1.5,    0.0,      0.0, margin_rate=0.05, verified=False),
+        "DE40_EUR": PairCosts(1.5,    0.0,      0.0, margin_rate=0.05, verified=False),
     },
 )
 
