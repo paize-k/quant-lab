@@ -50,6 +50,7 @@ def build_futures_bot(
     rth_only: bool = True,
     scale_out: bool = True,
     webhook_url: Optional[str] = None,
+    notifier=None,
     bot_name: Optional[str] = None,
     max_bar_age: Optional[timedelta] = None,
     log_bars: bool = False,
@@ -70,7 +71,7 @@ def build_futures_bot(
                                limits.stale_feed_seconds, day_tz=CHICAGO),
         max_bar_age=max_bar_age, log_bars=log_bars,
     )
-    reporter = Reporter(name, store, alerter=WebhookAlerter(webhook_url))
+    reporter = Reporter(name, store, alerter=WebhookAlerter(webhook_url), notifier=notifier)
     return LiveBot(cfg, strategy, broker, model, store, reporter=reporter), broker
 
 

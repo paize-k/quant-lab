@@ -35,6 +35,11 @@ forex_live.db (OANDA live), forex_paper.db (paper on live OANDA prices) and
 forex_synthetic.db (synthetic replays); donchian uses forex_donchian*.db
 instead. --db overrides it. Alerts go to the webhook URL in the
 environment variable named by --webhook-env (default QL_WEBHOOK_URL).
+
+Telegram trade alerts (to copy trades by hand): put TELEGRAM_BOT_TOKEN and
+TELEGRAM_CHAT_ID in .env (setup: docs/theory/telegram-alerts.md), check them
+with --telegram-test, and every bot then sends new trades, fills, stop moves
+and closes to that chat. --no-telegram turns it off for one run.
 """
 
 from __future__ import annotations
@@ -106,6 +111,9 @@ def main(argv=None) -> int:
                          "(default OANDA_ACCOUNT_ID; OANDA_DONCHIAN_ACCOUNT_ID for donchian)")
     ap.add_argument("--webhook-env", default="QL_WEBHOOK_URL")
     ap.add_argument("--kill", action="store_true", help="flatten, cancel and halt every pair, then exit")
+    ap.add_argument("--telegram-test", action="store_true",
+                    help="send one test message to the Telegram chat in .env, then exit")
+    ap.add_argument("--no-telegram", action="store_true", help="no Telegram alerts this run")
     a = ap.parse_args(argv)
     load_env()  # secrets from .env (see .env.example); terminal values win
     gran0, warm0, macro0, acct0 = DEFAULTS.get(a.strategy, FALLBACK)
@@ -113,6 +121,8 @@ def main(argv=None) -> int:
     a.warmup_bars = a.warmup_bars if a.warmup_bars is not None else warm0
     macro_names = [m.strip() for m in (a.macro or macro0).split(",") if m.strip() and m.strip() != "none"]
     account_env = a.account_env or acct0
+    if a.telegram_test:
+        return telegram_test()
 
     # A real account must trade on real, current prices. Replaying synthetic
     # bars into OANDA sends orders priced off a made-up market.
@@ -145,6 +155,7 @@ def main(argv=None) -> int:
 
     store = StateStore(a.db, "forex", source)
     webhook = os.environ.get(a.webhook_env)
+    notifier = None if (a.no_telegram or a.kill) else _telegram(a)
     runs = []
     for sym in [s.strip().upper() for s in a.pairs.split(",") if s.strip()]:
         pair = get_pair(sym)
@@ -162,7 +173,7 @@ def main(argv=None) -> int:
                               on_warning=lambda m, st=log: (st.log_event("macro_warning", "warning", message=m),
                                                             print(f"{st.bot}: {m}", file=sys.stderr)))
             strat = MacroFiltered(strat, macro, pair=sym,
-                                  on_block=lambda d, st=log: st.log_event("macro_block", "info", **d))
+                                  on_block=lambda d, st=log: _macro_block(st, notifier, d))
             log.log_event("macro_filters", "info", enabled=macro_names, active=macro.describe(),
                           macro_dir=a.macro_dir)
             print(f"{sym}: macro filters active: {macro.describe()}", file=sys.stderr)
@@ -180,7 +191,7 @@ def main(argv=None) -> int:
             broker = PaperBroker(forex_model(pair, ForexRiskLimits()), a.balance, pair.account_currency,
                                  state_path=Path(a.db).with_name(f"{Path(a.db).stem}_{sym}_paper.json"))
         bot, broker = build_forex_bot(strat, pair, broker=broker, db_path=store,
-                                      initial_balance=a.balance, webhook_url=webhook,
+                                      initial_balance=a.balance, webhook_url=webhook, notifier=notifier,
                                       max_bar_age=2 * bar_len if a.data == "oanda" else None,
                                       log_bars=a.data == "oanda", source=source)
         if a.kill:
@@ -205,13 +216,64 @@ def main(argv=None) -> int:
         runs.append((bot, feed))
     if a.kill:
         return 0
-    run_together(runs)
+    if notifier is not None:
+        notifier.send(f"Bot started: {a.strategy} {a.granularity} on {', '.join(b.cfg.symbol for b, _ in runs)} "
+                      f"({source}). Trade alerts follow.")
+    try:
+        run_together(runs)
+    finally:
+        if notifier is not None:
+            notifier.send(f"Bot stopped: {a.strategy} {a.granularity}. Open trades keep their stops.")
+            notifier.close(timeout=10)
     for bot, _ in runs:
         t = bot.store.trades()
         print(f"{bot.cfg.symbol}: {len(t)} trades, net P&L {sum(x['net_pnl'] for x in t):,.2f}, "
               f"state {bot.fsm.state.value}", file=sys.stderr)
     print(f"database {a.db}", file=sys.stderr)
     return 0
+
+
+def _macro_block(store, notifier, details) -> None:
+    store.log_event("macro_block", "info", **details)
+    if notifier is not None:
+        notifier.notify(store.bot, "macro_block", "info", details)
+
+
+def _telegram(a):
+    """A TelegramNotifier from .env, or None (with a hint if half set up)."""
+    from quant_lab.core.live.telegram import TelegramNotifier
+    n = TelegramNotifier.from_env(label=f"{a.strategy} {a.granularity}")
+    if n is None and (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TELEGRAM_CHAT_ID")):
+        print("Telegram alerts off: set both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.", file=sys.stderr)
+    elif n is not None:
+        print("Telegram alerts on" + (" (blocked signals too)" if n.send_blocked else ""), file=sys.stderr)
+    return n
+
+
+def telegram_test() -> int:
+    from quant_lab.core.live.telegram import TelegramNotifier, find_chat_ids
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    if not token:
+        print("Put TELEGRAM_BOT_TOKEN=... (from @BotFather) in .env first.", file=sys.stderr)
+        return 2
+    if not (os.environ.get("TELEGRAM_CHAT_ID") or "").strip():
+        chats, err = find_chat_ids(token)
+        if err:
+            print(f"Could not read updates: {err}", file=sys.stderr)
+            return 1
+        if not chats:
+            print("No chat found. Open your bot in Telegram, press Start (or send it any message), "
+                  "then run this again.", file=sys.stderr)
+            return 1
+        print("Chats that messaged your bot (put the right id in .env as TELEGRAM_CHAT_ID):")
+        for cid, name in chats:
+            print(f"  TELEGRAM_CHAT_ID={cid}    ({name})")
+        return 0
+    n = TelegramNotifier.from_env(threaded=False)
+    ok, why = n.send_now("Quant Lab test: Telegram alerts are working.")
+    print("Test message sent. Check Telegram." if ok else f"Test message failed: {why}",
+          file=sys.stderr if not ok else sys.stdout)
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

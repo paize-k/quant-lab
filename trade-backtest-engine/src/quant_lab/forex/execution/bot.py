@@ -44,6 +44,7 @@ def build_forex_bot(
     initial_balance: float = 100_000.0,
     scale_out: bool = False,
     webhook_url: Optional[str] = None,
+    notifier=None,
     bot_name: Optional[str] = None,
     max_bar_age: Optional[timedelta] = None,
     log_bars: bool = False,
@@ -65,7 +66,7 @@ def build_forex_bot(
                                limits.stale_feed_seconds, day_tz="America/New_York"),
         max_bar_age=max_bar_age, log_bars=log_bars,
     )
-    reporter = Reporter(name, store, alerter=WebhookAlerter(webhook_url))
+    reporter = Reporter(name, store, alerter=WebhookAlerter(webhook_url), notifier=notifier)
     bot = LiveBot(cfg, strategy, broker, model, store, reporter=reporter,
                   guard=CurrencyExposureGuard(store, limits))
     return bot, broker

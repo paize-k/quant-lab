@@ -256,7 +256,7 @@ class LiveBot:
         side, m = int(sig.side), self.model
         block = self.breakers.entry_block() or (None if m.entry_allowed(bar) else "session/blocked window")
         if block:
-            self.report("entry_blocked", reason=block, tag=sig.tag)
+            self.report("entry_blocked", reason=block, side="long" if side > 0 else "short", tag=sig.tag)
             return
         if sig.stop_loss is None:
             self.report("entry_rejected", "warning", reason="no stop loss")
@@ -274,7 +274,7 @@ class LiveBot:
         if self.guard:
             why = self.guard(self.cfg.symbol, side, risk_money, balance)
             if why:
-                self.report("entry_blocked", reason=why, tag=sig.tag)
+                self.report("entry_blocked", reason=why, side="long" if side > 0 else "short", tag=sig.tag)
                 return
         legs = self._legs(qty, side, est, sig.stop_loss, sig.take_profit)
         cid = f"{self.cfg.name}-{bar.ts.strftime('%Y%m%dT%H%M%S')}-{self.bars_seen}"
@@ -291,8 +291,11 @@ class LiveBot:
             self.report("order_rejected", "error", client_id=cid, error=str(e))
             return
         self.store.set(**{f"placed_at:{cid}": self.bars_seen})
-        self.report("bracket_sent", client_id=cid, side=side, qty=qty, stop=sig.stop_loss,
-                    legs=[[l.qty, l.target] for l in legs], tag=sig.tag)
+        self.report("bracket_sent", client_id=cid, symbol=self.cfg.symbol, side=side, qty=qty,
+                    order_type=sig.order_type.value, entry=est, stop=sig.stop_loss,
+                    legs=[[l.qty, l.target] for l in legs], risk_money=risk_money, balance=balance,
+                    risk_pct=100.0 * risk_money / balance if balance else None,
+                    pip_size=getattr(getattr(m, "pair", None), "pip_size", None), tag=sig.tag)
 
     def _legs(self, qty: float, side: int, entry: float, stop: float, target: Optional[float]) -> List[Leg]:
         rule = self.cfg.scale_out
@@ -374,7 +377,9 @@ class LiveBot:
         self.store.add_trade(client_id=cid, symbol=b["symbol"], side=b["side"], qty=qty,
                              entry_price=entry, exit_price=last.price, gross_pnl=gross, fees=fees,
                              net_pnl=net, exit_reason=reason, closed=last.ts.isoformat(), tag=b["tag"])
-        self.report("trade_closed", client_id=cid, net_pnl=net, reason=reason)
+        self.report("trade_closed", client_id=cid, net_pnl=net, reason=reason, symbol=b["symbol"],
+                    side=b["side"], qty=qty, entry_price=entry, exit_price=last.price,
+                    risk_money=b.get("risk_money"))
         if self.breakers.on_trade_closed(net):
             self.report("breaker", "warning", reason=self.breakers.lock_reason, streak=self.breakers.streak)
         if self.fsm.state in (BotState.IN_POSITION, BotState.EXITING):
