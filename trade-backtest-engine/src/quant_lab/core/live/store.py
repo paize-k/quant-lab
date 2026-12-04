@@ -136,6 +136,15 @@ class StateStore:
                         (f.client_id, f.leg, f.kind.value, f.side, f.qty, f.price, f.fee,
                          f.ts.isoformat(), f.broker_id, f.realized_pnl))
 
+    def has_fill(self, f: Fill) -> bool:
+        """True when this broker execution is already recorded for this order.
+        Only fills carrying a broker id can be matched (paper fills have none)."""
+        if not f.broker_id:
+            return False
+        return self.db.execute(
+            "SELECT 1 FROM fills WHERE client_id=? AND broker_id=? AND kind=? AND leg IS ?",
+            (f.client_id, f.broker_id, f.kind.value, f.leg)).fetchone() is not None
+
     def fills(self, client_id: str) -> List[Dict[str, Any]]:
         return [dict(r) for r in self.db.execute(
             "SELECT * FROM fills WHERE client_id=? ORDER BY id", (client_id,))]

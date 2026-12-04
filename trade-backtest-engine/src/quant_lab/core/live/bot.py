@@ -387,6 +387,14 @@ class LiveBot:
         if b is None:
             self.report("unknown_fill", "error", **f.to_dict())
             return
+        if b["bot"] != self.store.bot:
+            # Another bot's order on the same broker account (OANDA lists every
+            # instrument's transactions to every adapter). Before 4 Dec 2026 each
+            # bot applied it too: duplicated fills, multiplied P&L, and a bot
+            # switching itself to "flat" when a *different* pair closed.
+            return
+        if self.store.has_fill(f):
+            return                                # seen already (e.g. replayed after a restart)
         self.store.add_fill(f)
         self.report("fill", **f.to_dict())
         if f.kind is FillKind.ENTRY:

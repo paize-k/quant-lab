@@ -261,6 +261,71 @@ def open_positions(db: PathLike, bot: Optional[str] = None) -> pd.DataFrame:
     return _with_sources(_bracket_frame(_rows(db, q + " ORDER BY created", args)), db)
 
 
+def held(opens: pd.DataFrame) -> pd.DataFrame:
+    """Rows of ``open_positions`` that are real trades at the broker (filled,
+    or filled and being closed), not entries still waiting to fill."""
+    if opens.empty:
+        return opens
+    return opens[opens["status"].isin(["open", "closing"])]
+
+
+def position_label(opens: pd.DataFrame) -> Dict[str, Any]:
+    """What a bot actually holds, read from its orders, for the bot card badge.
+
+    ``{"style", "text", "n"}``: ``Short 9 @ 7319.5``, ``Closing``, ``Entry
+    pending`` or ``Flat``. This, not the bot's own state flag, is what the
+    card shows, so the card can never say "Flat" next to an open trade."""
+    h = held(opens)
+    if not h.empty:
+        if (h["status"] == "closing").any():
+            return {"style": "warning", "text": "Closing", "n": len(h)}
+        if len(h) == 1:
+            r = h.iloc[0]
+            px = "" if pd.isna(r["fill"]) else f" @ {r['fill']:g}"
+            return {"style": "primary", "text": f"{str(r['side']).capitalize()} {r['open_qty']:g}{px}", "n": 1}
+        return {"style": "primary", "text": f"{len(h)} positions", "n": len(h)}
+    if not opens.empty:
+        return {"style": "warning", "text": "Entry pending", "n": 0}
+    return {"style": "neutral", "text": "Flat", "n": 0}
+
+
+_HOLDING_STATES = ("in_position", "exiting")
+
+
+def state_mismatch(state: str, opens: pd.DataFrame) -> Optional[str]:
+    """Text of a warning when the bot's own state disagrees with its orders,
+    else None. Until 4 Dec 2026 a bot on a shared account could be switched to
+    "flat" by another pair's close; a restart re-checks against the broker.
+    A stopped bot is not a mismatch: its trade keeps its stop at the broker."""
+    h = held(opens)
+    if not h.empty and state == "flat":
+        return (f"The bot's state says {state.replace('_', ' ')} but a trade is open. It won't manage "
+                "this trade (no exit signal) until it is restarted, which re-checks with the broker.")
+    if h.empty and state in _HOLDING_STATES:
+        return (f"The bot's state says {state.replace('_', ' ')} but no trade is open in the database. "
+                "Restart the bot to re-check with the broker.")
+    return None
+
+
+def fills(db: PathLike, bot: str) -> pd.DataFrame:
+    """Executions of ``bot``'s own orders (entries, stops, targets, closes),
+    oldest first, with the order's side. Used for the price chart markers."""
+    rows = _rows(db, """
+        SELECT f.id, f.client_id, f.leg, f.kind, f.qty, f.price, f.ts, f.broker_id, b.side AS order_side
+        FROM fills f JOIN brackets b ON b.client_id=f.client_id
+        WHERE b.bot=? ORDER BY f.id""", (bot,))
+    cols = ["client_id", "leg", "kind", "qty", "price", "ts", "broker_id", "order_side"]
+    df = pd.DataFrame(rows, columns=["id", *cols])
+    if df.empty:
+        return df[cols]
+    # Copies of one broker execution (written by the shared-account bug) count once.
+    has_id = df["broker_id"].fillna("") != ""
+    df = pd.concat([df[has_id].drop_duplicates(["client_id", "broker_id", "kind", "leg"]), df[~has_id]])
+    df = df.sort_values("id")
+    df["ts"] = pd.to_datetime(df["ts"], utc=True, format="ISO8601")
+    return df[cols].reset_index(drop=True)
+
+
 def orders(db: PathLike, bot: Optional[str] = None, limit: int = 200) -> pd.DataFrame:
     """Every bracket the bot sent, newest first, whatever happened to it."""
     q, args = "SELECT * FROM brackets", []

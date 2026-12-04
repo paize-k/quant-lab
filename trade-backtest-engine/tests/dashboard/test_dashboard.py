@@ -345,3 +345,71 @@ def test_blocked_entries_group_reasons_by_family(tmp_path):
     assert len(b) == 4
     assert list(b["family"]) == ["carry", "session/blocked window", "macro: COT extreme", "macro"]
     assert b.loc[0, "reason"] == "rate gap -1.2% against trade" and b.loc[0, "signal"] == "long"
+
+
+# ------------------------------------------------- position labels (4 Dec 2026)
+def _shared_account_db(tmp_path):
+    """forex_orb.db as the shared-account bug left it on 4 Dec 2026: NAS100's
+    close copied into SPX500's log, SPX500 'flat' with its short still open."""
+    from quant_lab.core.live import Leg, WorkingBracket
+    path = tmp_path / "forex_orb.db"
+    nas = StateStore(path, "NAS100_USD", "oanda-practice")
+    spx = nas.for_bot("SPX500_USD")
+    nas.add_bracket(WorkingBracket("NAS-1", "NAS100_USD", -1, 27267.65, [Leg(1.0, 26364.0)]), "market", None, 301.85, "idx_orb")
+    spx.add_bracket(WorkingBracket("SPX-1", "SPX500_USD", -1, 7374.4, [Leg(9.0, 7210.9)]), "market", None, 492.3, "idx_orb")
+    nas.update_bracket("NAS-1", status="closed", fill_price=26973.6, open_legs=[])
+    spx.update_bracket("SPX-1", status="open", fill_price=7319.5)
+    t = datetime(2026, 12, 4, 14, 50, tzinfo=UTC)
+    for f in (Fill("NAS-1", None, FillKind.ENTRY, -1, 1.0, 26973.6, t, broker_id="5"),
+              Fill("SPX-1", None, FillKind.ENTRY, -1, 9.0, 7319.5, t, broker_id="9"),
+              Fill("NAS-1", 0, FillKind.CLOSE, 1, 1.0, 26869.5, t + timedelta(hours=6), broker_id="13", realized_pnl=79.33),
+              Fill("NAS-1", 0, FillKind.CLOSE, 1, 1.0, 26869.5, t + timedelta(hours=6), broker_id="13", realized_pnl=79.33)):
+        nas.add_fill(f)
+    nas.add_trade(client_id="NAS-1", symbol="NAS100_USD", side=-1, qty=1.0, entry_price=26973.6, exit_price=26869.5,
+                  gross_pnl=158.66, fees=0.0, net_pnl=158.66, exit_reason="signal", closed=(t + timedelta(hours=6)).isoformat(), tag="")
+    spx.log_event("trade_closed", client_id="NAS-1", net_pnl=79.33)
+    nas.set(fsm_state="flat")
+    spx.set(fsm_state="flat")
+    nas.close()
+    return path
+
+
+def test_card_label_comes_from_open_trades_not_the_state_flag(tmp_path):
+    db = _shared_account_db(tmp_path)
+    spx, nas = D.open_positions(db, "SPX500_USD"), D.open_positions(db, "NAS100_USD")
+    assert D.position_label(spx) == {"style": "primary", "text": "Short 9 @ 7319.5", "n": 1}
+    assert D.position_label(nas)["text"] == "Flat"
+    assert "trade is open" in D.state_mismatch("flat", spx)
+    assert D.state_mismatch("flat", nas) is None and D.state_mismatch("stopped", spx) is None
+    assert "no trade is open" in D.state_mismatch("in_position", nas)
+
+
+def test_position_label_pending_and_closing():
+    import pandas as pd
+    row = {"side": "long", "fill": 1.1, "open_qty": 1000.0}
+    assert D.position_label(pd.DataFrame([{**row, "status": "pending"}]))["text"] == "Entry pending"
+    assert D.position_label(pd.DataFrame([{**row, "status": "closing"}]))["text"] == "Closing"
+    assert D.position_label(pd.DataFrame([{**row, "status": "open"}] * 2))["text"] == "2 positions"
+
+
+def test_chart_fills_are_the_bots_own_and_counted_once(tmp_path):
+    db = _shared_account_db(tmp_path)
+    nas = D.fills(db, "NAS100_USD")
+    assert list(nas["kind"]) == ["entry", "close"]           # the copied close is shown once
+    assert list(D.fills(db, "SPX500_USD")["kind"]) == ["entry"]
+
+
+def test_repair_removes_copies_and_fixes_pnl(tmp_path):
+    from quant_lab.core.live.repair import describe, repair
+    db = _shared_account_db(tmp_path)
+    look = repair(db)                                         # dry run changes nothing
+    assert look["backup"] is None and len(D.fills(db, "NAS100_USD")) == 2
+    assert len(look["duplicate_fills"]) == 1 and len(look["stray_events"]) == 1
+    assert look["out_of_sync"] == [{"bot": "SPX500_USD", "state": "flat", "open_trades": 1}]
+    done = repair(db, apply=True)
+    assert Path(done["backup"]).is_file()
+    assert D.trades(db, "NAS100_USD")["net_pnl"].tolist() == [pytest.approx(79.33)]
+    assert D.events(db, "SPX500_USD", kinds=["trade_closed"]).empty
+    again = repair(db, apply=True)
+    assert again["backup"] is None and not again["trades"]
+    assert any("restart" in line for line in describe(again))
