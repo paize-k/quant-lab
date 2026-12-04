@@ -46,6 +46,14 @@ STATE_BADGE = {
 }
 
 
+# strategy-search status -> (badge style, chart colour key). Green only for a credible edge.
+SEARCH_BADGE = {
+    "queued": "neutral", "testing": "primary", "blocked": "neutral",
+    "no_edge": "danger", "weak": "warning", "promising": "info", "credible": "success",
+}
+SEARCH_COLOUR = {"no_edge": "down", "weak": "warn", "promising": "primary", "credible": "up"}
+
+
 def palette(theme_type: Optional[str]) -> Dict[str, str]:
     return DARK if theme_type == "dark" else LIGHT
 
@@ -77,6 +85,15 @@ def css(p: Dict[str, str]) -> str:
 .ql-meta {{ font-size:.8rem; color:var(--ql-muted); font-variant-numeric:tabular-nums; }}
 .ql-grid {{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px 16px; margin-top:12px; }}
 .ql-note {{ font-size:.8rem; color:var(--ql-muted); font-weight:400; }}
+.ql-live {{ animation:ql-pulse 1.6s ease-in-out infinite; }}
+@keyframes ql-pulse {{ 0%,100% {{ opacity:1; }} 50% {{ opacity:.25; }} }}
+.ql-flow {{ display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; margin-top:4px; }}
+.ql-step {{ flex:1 1 110px; border:1px solid var(--ql-border); border-radius:6px; padding:8px 12px; }}
+.ql-step .v {{ font-size:1.3rem; font-weight:650; font-variant-numeric:tabular-nums; }}
+.ql-arrow {{ align-self:center; color:var(--ql-muted); }}
+.ql-idea {{ padding:10px 0; border-top:1px solid var(--ql-border); }}
+.ql-idea:first-of-type {{ border-top:0; padding-top:2px; }}
+.ql-feed {{ font-size:.85rem; padding:5px 0; border-top:1px solid var(--ql-border); }}
 [data-testid="stSidebar"] .ql-title {{ font-size:1.1rem; }}
 [data-testid="stTabs"] button p {{ font-weight:600; }}
 </style>"""
