@@ -52,7 +52,7 @@ from backtest_report import CSS, _png  # noqa: E402
 from ifvg_lab import Universe, _f, as_family, run_universe  # noqa: E402
 from quant_lab.core.wfo import param_grid  # noqa: E402
 from quant_lab.forex.strategies.orb import OpeningRangeBreakout  # noqa: E402
-from strategy_lab import _label, ann_sharpe, grade, max_dd  # noqa: E402
+from strategy_lab import _label, ann_sharpe, grade  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 GRID = {
@@ -109,11 +109,12 @@ def write(path: Path, disc: Universe, fam, frozen: str, base: dict, holds: List[
     for name, s in (("ORB (frozen setting)", real), ("Always long, same stop and exit", long_s),
                     ("Every trade reversed", fade_s)):
         base_rows += (f"<tr><th>{name}</th><td>{s['trades_yr']:.0f}</td><td>{_f(s['r_mid'], sign=True)}</td>"
-                      f"<td>{_f(s['r_net'], sign=True)}</td><td>{_f(s['sharpe'])}</td><td>{s['ret_yr']:+.1f}%</td></tr>")
+                      f"<td>{_f(s['r_net'], sign=True)}</td><td>{_f(s['sharpe'])}</td><td>{s['ret_yr']:+.1f}%</td>"
+                      f"<td>{s['dd']:.0f}%</td></tr>")
     base_rows += (f"<tr><th>Coin-flip direction ({len(coin)} seeds, mean)</th><td>{real['trades_yr']:.0f}</td>"
                   f"<td>{_f(np.mean([s['r_mid'] for s in base['coin']]), sign=True)}</td>"
                   f"<td>{_f(np.mean([s['r_net'] for s in base['coin']]), sign=True)}</td>"
-                  f"<td>{_f(float(coin.mean()))}</td><td>{np.mean([s['ret_yr'] for s in base['coin']]):+.1f}%</td></tr>")
+                  f"<td>{_f(float(coin.mean()))}</td><td>{np.mean([s['ret_yr'] for s in base['coin']]):+.1f}%</td><td></td></tr>")
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
     ax = axes[0]
@@ -170,13 +171,15 @@ quant_lab/forex/strategies/orb.py. Theory and review guide: docs/theory/strategy
 <td>{_f(r['naive_sharpe'])}</td><td>{_f(r['median_trial_sharpe'])}</td><td>{_f(r['blend_sharpe'])}</td>
 <td>{_f(r['dsr'])}</td><td>{_f(r['pbo'])}</td></tr></tbody></table>
 <img alt='walk-forward equity' src='{chart2}'>
+<p class=mut>The walk-forward line switches settings each window, so its return and drawdown come from whichever
+setting it picked then (mostly the high-turnover ATR-stop, 10R versions); it is not the frozen setting below.</p>
 <p class=mut>Frozen setting (picked by walk-forward for the last window): <code>{html.escape(frozen)}</code></p>
 <table><thead><tr><th>Instrument</th><th>Trades / yr</th><th>Avg R at mid</th><th>Avg R after costs</th>
 <th>Sharpe</th><th>Return / yr</th><th>Max DD</th></tr></thead><tbody>{inst_rows}</tbody></table>
 <h2>2. Baselines: does the opening range add anything?</h2>
 <img alt='costs and baselines' src='{chart1}'>
 <table><thead><tr><th>Version</th><th>Trades / yr</th><th>Avg R at mid</th><th>Avg R after costs</th><th>Sharpe</th>
-<th>Return / yr</th></tr></thead><tbody>{base_rows}</tbody></table>
+<th>Return / yr</th><th>Max DD</th></tr></thead><tbody>{base_rows}</tbody></table>
 <table><thead><tr><th>Year</th><th>ORB (frozen)</th><th>Always long</th></tr></thead><tbody>{year_rows}</tbody></table>
 <h2>3. Untouched instruments</h2>
 <table><thead><tr><th>Data</th><th>Trades / yr</th><th>Avg R at mid</th><th>Avg R after costs</th><th>Sharpe</th>

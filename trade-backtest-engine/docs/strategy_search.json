@@ -312,6 +312,36 @@
       "note": "Waiting on ORB / HVN results",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "ote-pullback",
+      "name": "OTE pullback (62-79% fib retracement)",
+      "status": "queued",
+      "source": "TikTok (pew, OTEX), ICT",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA candles: indices, gold, FX (free)",
+      "why": "The free half of OTEX; test before paying for options data",
+      "rank": 3,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "otex-gex",
+      "name": "OTE + GEX call/put walls (OTEX)",
+      "status": "queued",
+      "source": "TikTok (pew, OTEX)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "Paid historical SPX/QQQ options open interest by strike",
+      "why": "Only worth paying for if OTE alone shows something",
+      "rank": 9,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -469,6 +499,16 @@
       "ts": "2026-12-04T07:02:00Z",
       "id": "orb-5m",
       "text": "Started testing: Downloading 8 years of 5-min candles; rules and baselines built"
+    },
+    {
+      "ts": "2026-12-04T07:19:48Z",
+      "id": "ote-pullback",
+      "text": "Queued: OTE pullback (62-79% fib retracement)"
+    },
+    {
+      "ts": "2026-12-04T07:19:48Z",
+      "id": "otex-gex",
+      "text": "Queued: OTE + GEX call/put walls (OTEX)"
     }
   ]
 }
