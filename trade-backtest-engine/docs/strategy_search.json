@@ -225,17 +225,22 @@
     {
       "id": "hvn-failed-break",
       "name": "HVN + failed break (Orderflow Sniper, free part)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "TikTok (Praise, 3 Dec)",
       "added": "2026-12-03",
-      "tested": null,
-      "data": "Free 1-min ES/NQ",
+      "tested": "2026-12-04",
+      "data": "NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX",
       "why": "Tests whether the level matters before paying for order-flow data",
-      "rank": 2,
-      "metrics": {},
-      "note": "Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.71,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.19,
+        "trades_per_week": 4.7
+      },
+      "note": "All 24 settings lose after costs and at mid; no better than the same rule at random price levels; 0/24 positive on Dow and DAX.",
       "pr": null,
-      "report": null
+      "report": "reports/hvn_break.html"
     },
     {
       "id": "hvn-absorption",
@@ -248,7 +253,7 @@
       "why": "Full version of the HVN idea; only worth paying for if the free part shows something",
       "rank": 3,
       "metrics": {},
-      "note": "Waiting on the free HVN test",
+      "note": "Free half (HVN failed break) showed no edge vs random levels on 8y of index CFDs; only worth paid order-flow data if there's a separate reason to expect absorption itself to carry the edge.",
       "pr": null,
       "report": null
     },
@@ -598,6 +603,16 @@
       "ts": "2026-12-04T12:06:31Z",
       "id": "orb-ema-filter",
       "text": "Queued: ORB first candle + 12 EMA filter (quantlabs)"
+    },
+    {
+      "ts": "2026-12-04T12:12:11Z",
+      "id": "hvn-failed-break",
+      "text": "Result: no edge (WF Sharpe -0.71, DSR 0.00, PBO 0.19)"
+    },
+    {
+      "ts": "2026-12-04T12:12:27Z",
+      "id": "hvn-absorption",
+      "text": "Blocked: Free half (HVN failed break) showed no edge vs random levels on 8y of index CFDs; only worth paid order-flow data if there's a separate reason to expect absorption itself to carry the edge."
     }
   ]
 }
