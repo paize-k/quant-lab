@@ -21,7 +21,8 @@ Credible ideas are candidates.
 
 | Date | Strategy | Source | Data | WF Sharpe | Grade | Note | PR / report |
 |---|---|---|---|---|---|---|---|
-| 2026-12-04 | ORB + 12 EMA filter (quantlabs), 16 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 1.05 | Weak | Promising on the numbers (DSR 0.71, PBO 0.08), but always-long with the same stop and 10R exit did better (Sharpe 1.00 vs 0.94). The EMA mostly adds long bias. Lost after costs on the Dow and DAX; 83% drawdown. | this PR, `reports/orb_ema12.html`, `docs/theory/strategy-orb-ema.md` |
+| 2026-12-04 | OTE pullback (62-79% fib, the free half of OTEX), 24 settings | Praise's TikTok / ICT | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.39 | No edge | 0/24 settings profitable, even before costs (best −0.002R at mid). No better than the same setups at a random 30-90% depth. 0/24 positive on the Dow and DAX. OTE + GEX now blocked. | this PR, PR #35 (code), `reports/ote.html`, `docs/theory/strategy-ote.md` |
+| 2026-12-04 | ORB + 12 EMA filter (quantlabs), 16 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 1.05 | Weak | Promising on the numbers (DSR 0.71, PBO 0.08), but always-long with the same stop and 10R exit did better (Sharpe 1.00 vs 0.94). The EMA mostly adds long bias. Lost after costs on the Dow and DAX; 83% drawdown. | PR #34, `reports/orb_ema12.html`, `docs/theory/strategy-orb-ema.md` |
 | 2026-12-04 | HVN failed break (Orderflow Sniper, free part), 24 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.71 | No edge | 0/24 settings profitable, even before costs; no better than the same rejection-candle rule at random price levels. 0/24 positive on the Dow and DAX. | PR #30, `reports/hvn_break.html`, `docs/theory/strategy-hvn-break.md` |
 | 2026-12-04 | Opening range breakout (ORB), 24 settings | Zarattini & Aziz 2023 | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 0.83 | Weak | Promising on discovery (DSR 0.52, PBO 0.45; beats coin flips and always-long), but flat on the Dow and DAX it never saw. Candidate for a paper forward test only. **Paper bot running since 4 Dec 2026** (frozen `or15 breakout range rr2`, NAS100 + SPX500, OANDA practice; PR #29, `docs/theory/orb-paper-bot.md`). | PR #28, `reports/orb.html`, `docs/theory/strategy-orb.md` |
 | 2026-12-03 | Inverse fair value gap (IFVG), 48 settings | TikTok / ICT | 7 majors H1 10y; holdout crosses+gold H1, majors H4, index CFDs H4, EUR/USD M15/M5 | −1.05 | No edge | Beats coin-flip direction (+0.03R at mid) but spread costs 0.1-0.3R a trade. Majors H4 ≈ break-even. | `reports/ifvg.html`, `docs/theory/strategy-ifvg.md` |
@@ -50,9 +51,10 @@ Credible ideas are candidates.
    5-30 minutes beat coin flips and always-long on Nasdaq/S&P, but it didn't
    transfer to the Dow or DAX. Index intraday ideas need a second index as a
    holdout before they're believed.
-6. **Volume-profile levels haven't mattered** (ledges PR #22, HVN break):
-   twice now, trading reactions at volume levels did no better than the same
-   rules at random prices. Level-based ideas need a random-level baseline.
+6. **Volume-profile and Fibonacci levels haven't mattered** (ledges PR #22,
+   HVN break, OTE): three times now, trading reactions at the "special" price
+   did no better than the same rules at a random price. Level-based ideas
+   need a random-level baseline.
 7. **Always-long is the baseline that bites on indices.** Adding a trend
    filter to ORB raised its Sharpe, but buying the open every day with the same
    stop and exit did just as well. Any index idea that is long more often than
@@ -72,8 +74,8 @@ free, and how cheap trading it would be.
 | 5 | **Turn-of-month and overnight drift in indices** | Documented seasonal effects (Lakonishok & Smidt 1988; McConnell & Xu 2008) | OANDA index CFD H1/D | Queued |
 | 6 | **Volatility-managed index exposure** (size by inverse recent variance) | Moreira & Muir (2017); our gold result points the same way | OANDA index CFD + gold daily | Queued |
 | 7 | **Multi-asset trend** (indices, gold, silver, oil, bond CFDs together) | Trend works better across asset classes than inside FX (Hurst, Ooi & Pedersen) | OANDA CFDs daily (download) | Queued |
-| 3b | **OTE pullback** (62-79% Fibonacci retracement after a swing; the free half of "OTEX") | Praise's TikTok (4 Dec) | OANDA candles (free) | Queued |
-| 9 | **OTE + GEX call/put walls** ("OTEX" in full) | Same video; only if OTE alone shows something | Paid historical SPX/QQQ options open interest | Blocked on 3b |
+| 3b | ~~OTE pullback (62-79% Fibonacci retracement after a swing; the free half of "OTEX")~~ | Tested 4 Dec: no edge, no better than random depths | OANDA index CFD M5 | Done |
+| 9 | **OTE + GEX call/put walls** ("OTEX" in full) | Same video; OTE alone showed nothing | Paid historical SPX/QQQ options open interest | Blocked |
 | 10 | ~~ORB first candle + 12 EMA filter (quantlabs)~~ | Tested 4 Dec: weak, no better than always-long | OANDA index CFD M5 | Done |
 | 11 | **IV expected-move bands** ("IV walls", ATrain Trades) | Praise's TikTok (4 Dec); price ± price × IV × √T as reversal zones | OANDA M5 + free daily VXN/VIX | Queued |
 | 12 | **Volatility-band HOD/LOD fade** (stakeof "91% win rate") | Praise's TikTok (4 Dec); GARCH/ATR bands from the open, optional Hurst < 0.5 filter; shares a lab with #11 | OANDA index CFD M5 | Queued |
