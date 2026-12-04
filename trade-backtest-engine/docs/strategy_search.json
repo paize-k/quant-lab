@@ -436,6 +436,21 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "smt-quarterly",
+      "name": "SMT divergence NQ vs ES at 'quarterly theory' times",
+      "status": "queued",
+      "source": "Praise's TikTok (@apollommxm, 4 Dec); ICT / Daye quarterly theory",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100 + SPX500 M5 8y (already downloaded)",
+      "why": "One index makes a new swing low and the other doesn't (SMT), around quarter boundaries (e.g. 09:00, 09:22) or before the 08:30 news, then trade the sweep reversal. SMT was only a sub-part of the 3-month ledges test, so this gets the full 8 years, with random-time and coin-flip baselines.",
+      "rank": 14,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -653,6 +668,11 @@
       "ts": "2026-12-04T12:19:16Z",
       "id": "pairs-trading",
       "text": "Queued: Pairs trading / stat arb on related CFDs"
+    },
+    {
+      "ts": "2026-12-04T12:20:29Z",
+      "id": "smt-quarterly",
+      "text": "Queued: SMT divergence NQ vs ES at 'quarterly theory' times"
     }
   ]
 }
