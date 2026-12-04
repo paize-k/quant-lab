@@ -196,22 +196,28 @@
     {
       "id": "orb-5m",
       "name": "5-min opening range breakout, NQ/ES",
-      "status": "testing",
+      "status": "weak",
       "source": "Zarattini & Aziz (2023)",
       "added": "2026-12-03",
-      "tested": null,
+      "tested": "2026-12-04",
       "data": "OANDA 5-min index CFDs (Nasdaq, S&P, Dow, DAX), 8y",
       "why": "Published evidence on QQQ; futures costs are a fraction of a tick",
-      "rank": 1,
-      "metrics": {},
-      "note": "Downloading 8 years of 5-min candles; rules and baselines built",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.83,
+        "deflated_sharpe": 0.52,
+        "pbo": 0.45,
+        "trades_per_week": 9.7,
+        "net_return_pct_yr": 56.1
+      },
+      "note": "Promising on Nasdaq+S&P (beats coin flips and always-long) but flat on unseen Dow and DAX; WF return comes from high-turnover settings (64% DD). Paper forward test only, with Praise's OK.",
+      "pr": 28,
+      "report": "reports/orb.html"
     },
     {
       "id": "hvn-failed-break",
       "name": "HVN + failed break (Orderflow Sniper, free part)",
-      "status": "queued",
+      "status": "testing",
       "source": "TikTok (Praise, 3 Dec)",
       "added": "2026-12-03",
       "tested": null,
@@ -219,7 +225,7 @@
       "why": "Tests whether the level matters before paying for order-flow data",
       "rank": 2,
       "metrics": {},
-      "note": "",
+      "note": "Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y",
       "pr": null,
       "report": null
     },
@@ -310,6 +316,36 @@
       "rank": 8,
       "metrics": {},
       "note": "Waiting on ORB / HVN results",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "ote-pullback",
+      "name": "OTE pullback (62-79% fib retracement)",
+      "status": "queued",
+      "source": "TikTok (pew, OTEX), ICT",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA candles: indices, gold, FX (free)",
+      "why": "The free half of OTEX; test before paying for options data",
+      "rank": 3,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "otex-gex",
+      "name": "OTE + GEX call/put walls (OTEX)",
+      "status": "queued",
+      "source": "TikTok (pew, OTEX)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "Paid historical SPX/QQQ options open interest by strike",
+      "why": "Only worth paying for if OTE alone shows something",
+      "rank": 9,
+      "metrics": {},
+      "note": "",
       "pr": null,
       "report": null
     }
@@ -469,6 +505,26 @@
       "ts": "2026-12-04T07:02:00Z",
       "id": "orb-5m",
       "text": "Started testing: Downloading 8 years of 5-min candles; rules and baselines built"
+    },
+    {
+      "ts": "2026-12-04T07:19:48Z",
+      "id": "ote-pullback",
+      "text": "Queued: OTE pullback (62-79% fib retracement)"
+    },
+    {
+      "ts": "2026-12-04T07:19:48Z",
+      "id": "otex-gex",
+      "text": "Queued: OTE + GEX call/put walls (OTEX)"
+    },
+    {
+      "ts": "2026-12-04T07:45:13Z",
+      "id": "orb-5m",
+      "text": "Result: weak (WF Sharpe +0.83, DSR 0.52, PBO 0.45)"
+    },
+    {
+      "ts": "2026-12-04T07:45:58Z",
+      "id": "hvn-failed-break",
+      "text": "Started testing: Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y"
     }
   ]
 }
