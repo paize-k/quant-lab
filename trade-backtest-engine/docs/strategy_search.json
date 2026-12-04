@@ -225,17 +225,22 @@
     {
       "id": "hvn-failed-break",
       "name": "HVN + failed break (Orderflow Sniper, free part)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "TikTok (Praise, 3 Dec)",
       "added": "2026-12-03",
-      "tested": null,
-      "data": "Free 1-min ES/NQ",
+      "tested": "2026-12-04",
+      "data": "NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX",
       "why": "Tests whether the level matters before paying for order-flow data",
-      "rank": 2,
-      "metrics": {},
-      "note": "Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.71,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.19,
+        "trades_per_week": 4.7
+      },
+      "note": "All 24 settings lose after costs and at mid; no better than the same rule at random price levels; 0/24 positive on Dow and DAX.",
       "pr": null,
-      "report": null
+      "report": "reports/hvn_break.html"
     },
     {
       "id": "hvn-absorption",
@@ -248,7 +253,7 @@
       "why": "Full version of the HVN idea; only worth paying for if the free part shows something",
       "rank": 3,
       "metrics": {},
-      "note": "Waiting on the free HVN test",
+      "note": "Free half (HVN failed break) showed no edge vs random levels on 8y of index CFDs; only worth paid order-flow data if there's a separate reason to expect absorption itself to carry the edge.",
       "pr": null,
       "report": null
     },
@@ -352,6 +357,111 @@
       "data": "Paid historical SPX/QQQ options open interest by strike",
       "why": "Only worth paying for if OTE alone shows something",
       "rank": 9,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "hod-lod-vol-bands",
+      "name": "Volatility-band HOD/LOD fade (stakeof '91% win rate')",
+      "status": "queued",
+      "source": "Praise's TikTok (@stakeof, 4 Dec)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 (free)",
+      "why": "No rules shown; testable kernel: fade at GARCH/ATR-projected high/low-of-day bands, optional Hurst<0.5 filter. A 91% win rate means nothing without the reward:risk.",
+      "rank": 12,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "iv-expected-move-bands",
+      "name": "IV expected-move bands ('IV walls', ATrain Trades)",
+      "status": "queued",
+      "source": "Praise's TikTok (@atrain_trades, 4 Dec)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 + free daily VXN/VIX from Cboe",
+      "why": "Daily/weekly expected-move levels from implied vol (price x IV x sqrt(T)), traded as reversal zones. Same lab as the stakeof vol-band fade; IV adds forward-looking information GARCH lacks.",
+      "rank": 11,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "orb-ema-filter",
+      "name": "ORB first candle + 12 EMA filter (quantlabs)",
+      "status": "testing",
+      "source": "Praise's TikTok (@thequantbuilder, 4 Dec)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 (already downloaded)",
+      "why": "Claims 1,448 trades 2020-26, 57% wins, profit factor 1.29. It's our ORB candle rule plus a 12-EMA trend filter: a one-parameter add-on to orb.py, cheap to check.",
+      "rank": 10,
+      "metrics": {},
+      "note": "Adding a 12-EMA filter to the ORB rules; same NAS100+SPX500 M5 8y data, Dow/DAX holdouts",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "sentiment-tilt-indices",
+      "name": "News-sentiment tilt on index/commodity CFDs (HARLF-style)",
+      "status": "queued",
+      "source": "Praise's TikTok (chrispathway) via AI-papers thread, PR #31",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA daily CFDs (SPX500, NAS100, US30, DE30, UK100, JP225, HK33, CN50, XAU, XAG, WTICO) + free GDELT tone 2015+",
+      "why": "HARLF (arXiv 2507.18560) claims monthly FinBERT sentiment helps a long-only index/commodity portfolio, but best-of-11 variants, no costs, re-scraped news. Honest test: equal-weight / inverse-vol / 12m momentum baselines first, then tilt by point-in-time GDELT tone; ~120 rebalances, wide error bars.",
+      "rank": 13,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "pairs-trading",
+      "name": "Pairs trading / stat arb on related CFDs",
+      "status": "queued",
+      "source": "Praise's TikTok (@julias.algos, 4 Dec); Gatev, Goetzmann & Rouwenhorst 2006",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA daily/H4 CFDs: index pairs (SPX500/US30, NAS100/SPX500, DE30/EU50), FX crosses (AUD/NZD, EUR/CHF vs EUR/USD), XAU/XAG",
+      "why": "Published, market-neutral edge (~11%/yr on US stocks 1962-2002, much smaller since). Few liquid pairs on OANDA, and two-leg spreads double the costs, so the test is whether anything survives costs and the post-2002 decay.",
+      "rank": 8,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "smt-quarterly",
+      "name": "SMT divergence NQ vs ES at 'quarterly theory' times",
+      "status": "queued",
+      "source": "Praise's TikTok (@apollommxm, 4 Dec); ICT / Daye quarterly theory",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100 + SPX500 M5 8y (already downloaded)",
+      "why": "One index makes a new swing low and the other doesn't (SMT), around quarter boundaries (e.g. 09:00, 09:22) or before the 08:30 news, then trade the sweep reversal. SMT was only a sub-part of the 3-month ledges test, so this gets the full 8 years, with random-time and coin-flip baselines.",
+      "rank": 14,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "po3-judas",
+      "name": "Power of 3 / Judas swing (fade the first move from the open)",
+      "status": "queued",
+      "source": "Praise's TikTok (@apollommxm, 4 Dec); ICT 'PO3'",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 + H1 FX majors (already downloaded)",
+      "why": "Claim: a bullish candle first drops below its open (false move), then rallies. Testable version: after price trades X ATR against the session/day open and reclaims it, trade back in the reclaim direction to the far side. Baselines: same entry at random times, coin-flip direction, and 'always trade the first move' (the opposite rule).",
+      "rank": 15,
       "metrics": {},
       "note": "",
       "pr": null,
@@ -538,6 +648,56 @@
       "ts": "2026-12-04T11:36:55Z",
       "id": "orb-5m",
       "text": "Paper forward test started: or15 breakout range rr2 on NAS100_USD,SPX500_USD"
+    },
+    {
+      "ts": "2026-12-04T12:01:23Z",
+      "id": "hod-lod-vol-bands",
+      "text": "Queued: Volatility-band HOD/LOD fade (stakeof '91% win rate')"
+    },
+    {
+      "ts": "2026-12-04T12:06:31Z",
+      "id": "iv-expected-move-bands",
+      "text": "Queued: IV expected-move bands ('IV walls', ATrain Trades)"
+    },
+    {
+      "ts": "2026-12-04T12:06:31Z",
+      "id": "orb-ema-filter",
+      "text": "Queued: ORB first candle + 12 EMA filter (quantlabs)"
+    },
+    {
+      "ts": "2026-12-04T12:12:11Z",
+      "id": "hvn-failed-break",
+      "text": "Result: no edge (WF Sharpe -0.71, DSR 0.00, PBO 0.19)"
+    },
+    {
+      "ts": "2026-12-04T12:12:27Z",
+      "id": "hvn-absorption",
+      "text": "Blocked: Free half (HVN failed break) showed no edge vs random levels on 8y of index CFDs; only worth paid order-flow data if there's a separate reason to expect absorption itself to carry the edge."
+    },
+    {
+      "ts": "2026-12-04T12:14:04Z",
+      "id": "sentiment-tilt-indices",
+      "text": "Queued: News-sentiment tilt on index/commodity CFDs (HARLF-style)"
+    },
+    {
+      "ts": "2026-12-04T12:19:16Z",
+      "id": "pairs-trading",
+      "text": "Queued: Pairs trading / stat arb on related CFDs"
+    },
+    {
+      "ts": "2026-12-04T12:20:29Z",
+      "id": "smt-quarterly",
+      "text": "Queued: SMT divergence NQ vs ES at 'quarterly theory' times"
+    },
+    {
+      "ts": "2026-12-04T12:25:35Z",
+      "id": "po3-judas",
+      "text": "Queued: Power of 3 / Judas swing (fade the first move from the open)"
+    },
+    {
+      "ts": "2026-12-04T13:37:36Z",
+      "id": "orb-ema-filter",
+      "text": "Started testing: Adding a 12-EMA filter to the ORB rules; same NAS100+SPX500 M5 8y data, Dow/DAX holdouts"
     }
   ]
 }

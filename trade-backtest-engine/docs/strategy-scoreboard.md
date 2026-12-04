@@ -21,7 +21,8 @@ Credible ideas are candidates.
 
 | Date | Strategy | Source | Data | WF Sharpe | Grade | Note | PR / report |
 |---|---|---|---|---|---|---|---|
-| 2026-12-04 | Opening range breakout (ORB), 24 settings | Zarattini & Aziz 2023 | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 0.83 | Weak | Promising on discovery (DSR 0.52, PBO 0.45; beats coin flips and always-long), but flat on the Dow and DAX it never saw. Candidate for a paper forward test only. **Paper bot running since 4 Dec 2026** (frozen `or15 breakout range rr2`, NAS100 + SPX500, OANDA practice; PR #29, `docs/theory/orb-paper-bot.md`). | this PR, `reports/orb.html`, `docs/theory/strategy-orb.md` |
+| 2026-12-04 | HVN failed break (Orderflow Sniper, free part), 24 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.71 | No edge | 0/24 settings profitable, even before costs; no better than the same rejection-candle rule at random price levels. 0/24 positive on the Dow and DAX. | this PR, `reports/hvn_break.html`, `docs/theory/strategy-hvn-break.md` |
+| 2026-12-04 | Opening range breakout (ORB), 24 settings | Zarattini & Aziz 2023 | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 0.83 | Weak | Promising on discovery (DSR 0.52, PBO 0.45; beats coin flips and always-long), but flat on the Dow and DAX it never saw. Candidate for a paper forward test only. **Paper bot running since 4 Dec 2026** (frozen `or15 breakout range rr2`, NAS100 + SPX500, OANDA practice; PR #29, `docs/theory/orb-paper-bot.md`). | PR #28, `reports/orb.html`, `docs/theory/strategy-orb.md` |
 | 2026-12-03 | Inverse fair value gap (IFVG), 48 settings | TikTok / ICT | 7 majors H1 10y; holdout crosses+gold H1, majors H4, index CFDs H4, EUR/USD M15/M5 | −1.05 | No edge | Beats coin-flip direction (+0.03R at mid) but spread costs 0.1-0.3R a trade. Majors H4 ≈ break-even. | `reports/ifvg.html`, `docs/theory/strategy-ifvg.md` |
 | 2026-12-03 | Donchian trend on 28 instruments | Classic trend following | 28 FX/gold/index H4 | — | No edge | Adding pairs lost money; the 7-major result is likely luck. | PR #25 |
 | 2026-12-03 | Volume-profile ledges (LVN, TPO, SMT) | TikTok | ES/NQ 1-min, 3 months | — | No edge | No better than random levels or random direction. | PR #22 |
@@ -48,6 +49,9 @@ Credible ideas are candidates.
    5-30 minutes beat coin flips and always-long on Nasdaq/S&P, but it didn't
    transfer to the Dow or DAX. Index intraday ideas need a second index as a
    holdout before they're believed.
+6. **Volume-profile levels haven't mattered** (ledges PR #22, HVN break):
+   twice now, trading reactions at volume levels did no better than the same
+   rules at random prices. Level-based ideas need a random-level baseline.
 
 ## Backlog, ranked
 
@@ -57,12 +61,15 @@ free, and how cheap trading it would be.
 | # | Idea | Why it's here | Data | Status |
 |---|---|---|---|---|
 | 1 | ~~Opening range breakout on NQ/ES~~ | Tested 4 Dec: weak (see above) | OANDA index CFD M5 | Done |
-| 2 | **HVN + failed break (Orderflow Sniper, free part)**: short/long when price rejects a high-volume node with a rejection candle | Praise's TikTok (3 Dec); tests whether the level matters before paying for order flow | Free 1-min ES/NQ | Next |
-| 3 | **HVN + absorption + resting limit wall** (full version of #2) | Same video; only worth it if #2 shows something | Paid Databento trades (aggressor side) + MBP-10 order book | Blocked on #2 |
+| 2 | ~~HVN + failed break (Orderflow Sniper, free part)~~ | Tested 4 Dec: no edge, no better than random levels | OANDA index CFD M5 | Done |
+| 3 | **HVN + absorption + resting limit wall** (full version of #2) | Same video; #2 showed nothing, so the order flow would have to be the whole edge | Paid Databento trades (aggressor side) + MBP-10 order book | Parked |
 | 4 | **Equity index short-term mean reversion** (IBS / RSI(2) on daily, buy weak closes above the 200-day) | Long record on US indices (Connors; Pagonidis 2014 on IBS) | OANDA index CFD daily (download D) | Queued |
 | 5 | **Turn-of-month and overnight drift in indices** | Documented seasonal effects (Lakonishok & Smidt 1988; McConnell & Xu 2008) | OANDA index CFD H1/D | Queued |
 | 6 | **Volatility-managed index exposure** (size by inverse recent variance) | Moreira & Muir (2017); our gold result points the same way | OANDA index CFD + gold daily | Queued |
 | 7 | **Multi-asset trend** (indices, gold, silver, oil, bond CFDs together) | Trend works better across asset classes than inside FX (Hurst, Ooi & Pedersen) | OANDA CFDs daily (download) | Queued |
 | 3b | **OTE pullback** (62-79% Fibonacci retracement after a swing; the free half of "OTEX") | Praise's TikTok (4 Dec) | OANDA candles (free) | Queued |
 | 9 | **OTE + GEX call/put walls** ("OTEX" in full) | Same video; only if OTE alone shows something | Paid historical SPX/QQQ options open interest | Blocked on 3b |
+| 10 | **ORB first candle + 12 EMA filter** (quantlabs) | Praise's TikTok (4 Dec); claims PF 1.29 over 1,448 trades; one filter on orb.py | OANDA index CFD M5 | Next |
+| 11 | **IV expected-move bands** ("IV walls", ATrain Trades) | Praise's TikTok (4 Dec); price ± price × IV × √T as reversal zones | OANDA M5 + free daily VXN/VIX | Queued |
+| 12 | **Volatility-band HOD/LOD fade** (stakeof "91% win rate") | Praise's TikTok (4 Dec); GARCH/ATR bands from the open, optional Hurst < 0.5 filter; shares a lab with #11 | OANDA index CFD M5 | Queued |
 | 8 | Absorption / exhaustion on ES/NQ footprint | Praise's earlier order-flow question | Paid Databento trades | Only if #1-3 point to futures intraday |
