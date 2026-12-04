@@ -451,6 +451,21 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "po3-judas",
+      "name": "Power of 3 / Judas swing (fade the first move from the open)",
+      "status": "queued",
+      "source": "Praise's TikTok (@apollommxm, 4 Dec); ICT 'PO3'",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 + H1 FX majors (already downloaded)",
+      "why": "Claim: a bullish candle first drops below its open (false move), then rallies. Testable version: after price trades X ATR against the session/day open and reclaims it, trade back in the reclaim direction to the far side. Baselines: same entry at random times, coin-flip direction, and 'always trade the first move' (the opposite rule).",
+      "rank": 15,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -673,6 +688,11 @@
       "ts": "2026-12-04T12:20:29Z",
       "id": "smt-quarterly",
       "text": "Queued: SMT divergence NQ vs ES at 'quarterly theory' times"
+    },
+    {
+      "ts": "2026-12-04T12:25:35Z",
+      "id": "po3-judas",
+      "text": "Queued: Power of 3 / Judas swing (fade the first move from the open)"
     }
   ]
 }
