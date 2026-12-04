@@ -23,6 +23,7 @@ lives.
 | [Strategy test: IFVG](strategy-ifvg.md) | Fair value gaps and inversions as rules, cost per trade in R (spread / stop), expectancy at mid vs after costs, coin-flip direction baselines, the how-to-review guide for that PR. Running results for every idea: [strategy scoreboard](../strategy-scoreboard.md) |
 | [Strategy search tab](strategy-search-tab.md) | The dashboard's view of the strategy search, walk-forward Sharpe, deflated Sharpe and PBO in one page, the grade rules, recording results with `log_strategy.py`, the how-to-review guide for that PR |
 | [ORB paper bot](orb-paper-bot.md) | Forward-testing one frozen setting, why not the best-looking one, the standard error of average R and how many trades it takes, comparing live fills with the backtest (`orb_compare.py`), the how-to-review guide for that PR. The backtest itself: [strategy-orb.md](strategy-orb.md) |
+| [Research: three AI trading papers](research-ai-trading-papers.md) | LLM trading agents (TradingAgents), RL plus FinBERT sentiment (HARLF), LLM alpha discovery; data-level vs model-level look-ahead, Sharpe error bars on short tests, best-of-k selection bias, daily vs annual Sharpe, what costs do to factor portfolios, the how-to-review guide for that PR |
 
 Code paths are relative to `trade-backtest-engine/`. Chapters 1 to 4 describe
 the Milestone 2 code (PR #2), so some linked files only exist on `main` once
