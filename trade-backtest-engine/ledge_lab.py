@@ -92,6 +92,16 @@ def load_cme(sym: str) -> pd.DataFrame:
     return d[["open", "high", "low", "close", "volume"]].astype(float)
 
 
+def load_lse(short: str) -> pd.DataFrame:
+    """10 years of 1-minute ES/NQ from London Strategic Edge (python lse_convert.py)."""
+    path = HERE / "data" / "lse" / f"{short}_1min.csv"
+    if not path.exists():
+        raise SystemExit(f"missing {path}: download the LSE raw files and run python lse_convert.py")
+    d = pd.read_csv(path, parse_dates=["datetime"]).set_index("datetime")
+    d.index = d.index.tz_localize("UTC")
+    return d[["open", "high", "low", "close", "volume"]].astype(float)
+
+
 def load_oanda(inst: str) -> pd.DataFrame:
     path = HERE / "data" / "oanda" / f"{inst}_M1.csv"
     if not path.exists():
@@ -108,6 +118,8 @@ def markets(source: str):
     c_nq = Costs(mnq.tick_size, mnq.tick_value, mnq.round_trip_fees(1), mnq.slippage_ticks)
     if source == "oanda":
         es, nq = load_oanda("SPX500_USD"), load_oanda("NAS100_USD")
+    elif source == "lse":
+        es, nq = load_lse("ES"), load_lse("NQ")
     else:
         es, nq = load_cme("ES"), load_cme("NQ")
     return {"ES": (es, nq, 1.0, c_es), "NQ": (nq, es, 3.75, c_nq)}
@@ -493,14 +505,17 @@ def verdict(ctx) -> str:
     parts.append(f"The best tuned setting's deflated Sharpe is at most {f(best_dsr)} "
                  "(0.95 would be convincing) and the walk-forward totals are "
                  + ", ".join(f"{m} {f(x['wf_total'], 1)}R" for m, x in g.items()) + ".")
-    parts.append("Nothing here is evidence of an edge; with ~3 months of data it is not strong evidence "
-                 "against a small one either. See section 2 for whether LVNs are respected at all.")
+    years = ctx["n_days"] / 252
+    span = f"~{years:.0f} years" if years >= 1.5 else f"~{ctx['n_days'] / 21:.0f} months"
+    parts.append(f"Read with the data length in mind ({span}, {ctx['n_days']} sessions): a few months can reject "
+                 "only a large edge, several years can also reject a small one. See section 2 for whether LVNs "
+                 "are respected at all.")
     return " ".join(parts)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", choices=["cme", "oanda"], default="cme")
+    ap.add_argument("--source", choices=["cme", "oanda", "lse"], default="cme")
     ap.add_argument("--out", default=str(HERE / "reports" / "ledge_model.html"))
     ap.add_argument("--quick", action="store_true", help="fewer random repeats and a smaller grid (smoke test)")
     a = ap.parse_args(argv)
@@ -536,6 +551,8 @@ def main(argv=None) -> int:
     ctx["data_note"] = ("ES/NQ June-2026 futures 1-minute bars with exchange volume (TopstepX via "
                         "github.com/axb0306/cme-futures-ohlc), "
                         f"{es_days[0].day} to {es_days[-1].day}" if a.source == "cme"
+                        else "ES/NQ continuous futures 1-minute bars with exchange volume (London Strategic Edge), "
+                        f"{es_days[0].day} to {es_days[-1].day}" if a.source == "lse"
                         else "OANDA SPX500_USD / NAS100_USD M1 CFD bars, tick volume as a proxy")
     ctx["verdict"] = verdict(ctx)
     write_report(Path(a.out), ctx)
