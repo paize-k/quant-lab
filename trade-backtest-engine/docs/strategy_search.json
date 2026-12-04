@@ -356,6 +356,21 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "hod-lod-vol-bands",
+      "name": "Volatility-band HOD/LOD fade (stakeof '91% win rate')",
+      "status": "queued",
+      "source": "Praise's TikTok (@stakeof, 4 Dec)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 (free)",
+      "why": "No rules shown; testable kernel: fade at GARCH/ATR-projected high/low-of-day bands, optional Hurst<0.5 filter. A 91% win rate means nothing without the reward:risk.",
+      "rank": 12,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -538,6 +553,11 @@
       "ts": "2026-12-04T11:36:55Z",
       "id": "orb-5m",
       "text": "Paper forward test started: or15 breakout range rr2 on NAS100_USD,SPX500_USD"
+    },
+    {
+      "ts": "2026-12-04T12:01:23Z",
+      "id": "hod-lod-vol-bands",
+      "text": "Queued: Volatility-band HOD/LOD fade (stakeof '91% win rate')"
     }
   ]
 }
