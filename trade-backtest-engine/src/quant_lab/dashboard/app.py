@@ -29,6 +29,7 @@ import streamlit as st
 
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard import theme as T
+from quant_lab.core.live.repair import describe as describe_repair, repair as repair_db
 from quant_lab.research import lab_progress as LP
 from quant_lab.research import search_log as SL
 from quant_lab.dashboard.processes import (
@@ -109,7 +110,7 @@ COLS = {
     "ts": st.column_config.TextColumn("Time"), "level": st.column_config.TextColumn("Level"),
     "kind": st.column_config.TextColumn("Event"), "details": st.column_config.TextColumn("Details", width="large"),
     "bar_ts": st.column_config.TextColumn("Bar"), "close": st.column_config.NumberColumn("Close", format="%.5f"),
-    "signal": st.column_config.TextColumn("Signal"), "state": st.column_config.TextColumn("State"),
+    "signal": st.column_config.TextColumn("Signal"), "state": st.column_config.TextColumn("Bot state"),
     "regime": st.column_config.TextColumn("Regime"), "reason": st.column_config.TextColumn("Reason", width="medium"),
     "family": st.column_config.TextColumn("Filter"),
 }
@@ -165,25 +166,34 @@ with st.sidebar:
                                format_func=lambda s: "off" if s == 0 else f"{s}s")
     st.divider()
     html('<div class="ql-note">Read-only: the dashboard never writes a bot\'s database, except the '
-         'paper clean-up, which backs it up first.</div>')
+         'paper clean-up and the fill repair, which back it up first.</div>')
 DB = WORKDIR / db_name
 
 tab_mon, tab_search, tab_ctl, tab_rep = st.tabs(["Monitor", "Strategy search", "Control", "Reports"])
 
 
 # ================================================================ monitor
-def bot_card(bot: str, s: dict, m: dict, n_open: int) -> None:
+def bot_card(bot: str, s: dict, m: dict, opens: pd.DataFrame) -> None:
+    """The badge shows what the bot holds (from its orders), never only the
+    bot's own state flag; if the two disagree the card says so."""
     kv = s["kv"]
     label, colour = s["where"]
+    pos = D.position_label(opens)
+    state = T.STATE_BADGE.get(s["state"], ("", s["state"].replace("_", " ").capitalize()))[1]
     with st.container(key=f"card_bot_{bot}"):
-        html(f'<div class="ql-row"><span class="ql-bot">{escape(bot)}</span>{T.state_badge(P, s["state"])}</div>'
-             f'<div class="ql-meta" style="margin-top:4px">{T.dot(colour)}{label} · last event {ago(s["last"])}</div>'
+        html(f'<div class="ql-row"><span class="ql-bot">{escape(bot)}</span>{T.badge(P, pos["style"], pos["text"])}</div>'
+             f'<div class="ql-meta" style="margin-top:4px">{T.dot(colour)}{label} · bot state {escape(state.lower())}'
+             f' · last event {ago(s["last"])}</div>'
              '<div class="ql-grid">'
              + T.kpi("Net P&L", money(m["net_pnl"], True), cls=T.signed_class(m["net_pnl"]), small=True)
              + T.kpi("Today", money(m["today_pnl"], True), cls=T.signed_class(m["today_pnl"]), small=True)
-             + T.kpi("Trades", f"{m['trades']}", "win rate " + ("–" if m["win_rate"] is None else f"{m['win_rate']:.0%}"), small=True)
-             + T.kpi("Open", f"{n_open}", f"last bar {local(kv.get('last_bar_ts'), TZ)[:12]}", small=True)
+             + T.kpi("Closed trades", f"{m['trades']}", "win rate " + ("–" if m["win_rate"] is None else f"{m['win_rate']:.0%}"), small=True)
+             + T.kpi("Open trades", f"{pos['n']}", f"last bar {local(kv.get('last_bar_ts'), TZ)[:12]}", small=True)
              + "</div>")
+        why = D.state_mismatch(s["state"], opens)
+        if why:
+            html(f'<div style="margin-top:10px">{T.badge(P, "warning", "State out of sync")}</div>'
+                 f'<div class="ql-note" style="margin-top:4px">{escape(why)}</div>')
         if kv.get("lock_reason"):
             html(f'<div style="margin-top:10px">{T.badge(P, "warning", "Entries locked: " + str(kv["lock_reason"]))}</div>')
         if s["state"] == "halted":
@@ -195,7 +205,9 @@ def equity_chart(eq: pd.DataFrame):
     colour = P["up"] if last >= 0 else P["down"]
     x_top = alt.X("closed:T", title=None, axis=alt.Axis(labels=False, grid=True))
     x_bot = alt.X("closed:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0, tickCount="day"))
-    area = alt.Chart(eq).mark_line(color=colour, strokeWidth=2, interpolate="step-after").encode(
+    # points too: with one closed trade a line has nothing to join and drew nothing
+    area = alt.Chart(eq).mark_line(color=colour, strokeWidth=2, interpolate="step-after",
+                                   point=alt.OverlayMarkDef(color=colour, size=40)).encode(
         x=x_top,
         y=alt.Y("equity:Q", title=None, axis=alt.Axis(format=",.0f")),
         tooltip=[alt.Tooltip("closed:T", title="Closed", format="%d %b %H:%M"),
@@ -209,21 +221,38 @@ def equity_chart(eq: pd.DataFrame):
                                       spacing=4).resolve_scale(x="shared"), P)
 
 
-def price_chart(b: pd.DataFrame):
+def price_format(b: pd.DataFrame) -> str:
+    """Decimals that suit the instrument: 5 for EUR/USD, 3 for USD/JPY, 1 for indices."""
+    px = float(b["close"].astype(float).abs().median())
+    return ",.5f" if px < 20 else ",.3f" if px < 1000 else ",.1f"
+
+
+def price_chart(b: pd.DataFrame, f: pd.DataFrame):
+    """Close line plus the bot's real executions (from its fills), at the
+    price they filled. Strategy signals are not drawn: a strategy repeats
+    "exit" on every bar until it is flat, which piled up as a cluster of
+    squares even when nothing traded. Signals are listed in the Bars tab."""
+    fmt = price_format(b)
     x = alt.X("bar_ts:T", title=None, axis=alt.Axis(format="%H:%M", labelAngle=0))
     line = alt.Chart(b).mark_line(color=P["primary"], strokeWidth=1.6).encode(
-        x=x, y=alt.Y("close:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(format=".5f")),
-        tooltip=[alt.Tooltip("bar_ts:T", title="Bar", format="%d %b %H:%M"), "close:Q", "signal:N", "regime:N"])
-    sig = b[b["signal"].fillna("hold") != "hold"]
-    marks = alt.Chart(sig).mark_point(size=150, filled=True, opacity=1, stroke=P["card"], strokeWidth=1.5).encode(
-        x=x, y="close:Q",
-        color=alt.Color("signal:N", scale=alt.Scale(
-            domain=["enter_long", "enter_short", "exit", "modify"],
-            range=[P["up"], P["down"], P["muted"], P["warn"]])),
-        shape=alt.Shape("signal:N", scale=alt.Scale(
-            domain=["enter_long", "enter_short", "exit", "modify"],
-            range=["triangle-up", "triangle-down", "square", "diamond"]), legend=None),
-        tooltip=[alt.Tooltip("bar_ts:T", title="Bar", format="%d %b %H:%M"), "close:Q", "signal:N"])
+        x=x, y=alt.Y("close:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(format=fmt)),
+        tooltip=[alt.Tooltip("bar_ts:T", title="Bar", format="%d %b %H:%M"),
+                 alt.Tooltip("close:Q", title="Close", format=fmt), "signal:N", "state:N"])
+    f = f[f["ts"] >= b["bar_ts"].min()] if not f.empty else f
+    if f.empty:
+        return T.chart_config(line.properties(height=318), P)
+    entry = f["kind"] == "entry"
+    side = f["order_side"].map({1: "long", -1: "short"})
+    f = f.assign(mark=("entry_" + side).where(entry, "exit"),
+                 what=(side + " entry").where(entry, "exit (" + f["kind"] + ")"))
+    domain = ["entry_long", "entry_short", "exit"]
+    marks = alt.Chart(f).mark_point(size=150, filled=True, opacity=1, stroke=P["card"], strokeWidth=1.5).encode(
+        x=alt.X("ts:T"), y="price:Q",
+        color=alt.Color("mark:N", legend=None, scale=alt.Scale(domain=domain, range=[P["up"], P["down"], P["muted"]])),
+        shape=alt.Shape("mark:N", legend=None, scale=alt.Scale(
+            domain=domain, range=["triangle-up", "triangle-down", "square"])),
+        tooltip=[alt.Tooltip("ts:T", title="Filled", format="%d %b %H:%M"), alt.Tooltip("what:N", title="Fill"),
+                 alt.Tooltip("price:Q", title="Price", format=fmt), alt.Tooltip("qty:Q", title="Size")])
     return T.chart_config((line + marks).properties(height=318), P)
 
 
@@ -267,7 +296,7 @@ def monitor() -> None:
     first = statuses[bots[0]]["kv"]
     day = pd.Timestamp(first["trading_day"], tz="UTC") if first.get("trading_day") else None
     tot = D.summary(all_t.sort_values("closed") if not all_t.empty else all_t, day)
-    n_open = sum(int((o["status"] == "open").sum()) for o in opens.values() if not o.empty)
+    n_open = sum(len(D.held(o)) for o in opens.values())
     html(f'<div class="ql-eyebrow">{escape(db_name)} · {VIEWS[VIEW].lower()} results</div>'
          f'<div class="ql-row"><div class="ql-title">Monitor</div>'
          f'<div class="ql-meta">Updated {datetime.now().strftime("%H:%M:%S")}</div></div>')
@@ -281,7 +310,7 @@ def monitor() -> None:
                         ("–" if tot["win_rate"] is None else f"{tot['win_rate']:.0%}")))
         c[3].html(T.kpi("Profit factor", "–" if tot["profit_factor"] is None else f"{tot['profit_factor']:.2f}",
                         "wins ÷ losses, >1 makes money"))
-        c[4].html(T.kpi("Open positions", f"{n_open}", f"{len(bots)} bot{'s' if len(bots) != 1 else ''}"))
+        c[4].html(T.kpi("Open positions", f"{n_open}", f"across {len(bots)} bot{'s' if len(bots) != 1 else ''}"))
 
     # ---- one card per bot
     st.write("")
@@ -291,8 +320,7 @@ def monitor() -> None:
         kv = statuses[bot]["kv"]
         ds = pd.Timestamp(kv["trading_day"], tz="UTC") if kv.get("trading_day") else None
         with cols[i % per_row]:
-            bot_card(bot, statuses[bot], D.summary(trades[bot], ds),
-                     int((opens[bot]["status"] == "open").sum()) if not opens[bot].empty else 0)
+            bot_card(bot, statuses[bot], D.summary(trades[bot], ds), opens[bot])
 
     # ---- detail for one bot
     st.write("")
@@ -307,18 +335,19 @@ def monitor() -> None:
         else:
             st.altair_chart(equity_chart(eq), width="stretch")
     with right, st.container(key="card_price"):
-        section("Price and signals", "▲ long · ▼ short · ■ exit")
+        section("Price and trades", "▲ long entry · ▼ short entry · ■ exit, at the fill price")
         b = D.bars(DB, bot)
         if b.empty:
             st.caption("No per-bar log yet. Live runs write one line per closed bar; synthetic replays don't.")
         else:
-            st.altair_chart(price_chart(b.tail(200)), width="stretch")
+            st.altair_chart(price_chart(b.tail(200), D.fills(DB, bot)), width="stretch")
 
     with st.container(key="card_tables"):
         pos, o = opens[bot], D.in_view(D.orders(DB, bot), VIEW)
         bl_n = len(D.blocked_entries(DB, bot))
         p = hide_other_view(D.problems(DB, bot))
-        tabs = st.tabs([f"Positions ({len(pos)})", f"Blocked signals ({bl_n})", f"Orders ({len(o)})",
+        tabs = st.tabs([f"Positions ({len(D.held(pos))} open"
+                        + (f", {len(pos) - len(D.held(pos))} pending)" if len(pos) > len(D.held(pos)) else ")"), f"Blocked signals ({bl_n})", f"Orders ({len(o)})",
                         f"Trades ({len(t)})", f"Problems ({len(p)})", "Bars", "Event log"])
         with tabs[0]:
             if pos.empty:
@@ -464,6 +493,39 @@ def runs_panel() -> None:
         st.rerun()
 
 
+def repair_panel() -> None:
+    """Button form of ``repair_shared_account.py``: shows what it would change,
+    writes only after REPAIR is typed, and never while a bot on that file runs here."""
+    names = [p.name for p in D.find_state_dbs(WORKDIR)]
+    with st.expander("Repair copied fills (bots sharing one OANDA account, before the 4 Dec fix)",
+                     icon=":material/build:"):
+        if not names:
+            st.caption("No state databases in this folder.")
+            return
+        st.write("Until 4 Dec 2026 bots on one account (ORB, Donchian) recorded each other's fills: "
+                 "copied fill rows, P&L counted twice, wrong bot states. This removes the copies and "
+                 "recomputes the affected trades from OANDA's realised P&L. A backup (`*.bak`) is saved "
+                 "first. Bot states are not edited: restart the bot afterwards and it re-checks with OANDA.")
+        default = names.index("forex_orb.db") if "forex_orb.db" in names else 0
+        rdb = st.selectbox("Database", names, index=default, key="rep_db")
+        plan = repair_db(WORKDIR / rdb)
+        st.markdown("\n".join(f"- {line}" for line in describe_repair(plan)))
+        if not (plan["duplicate_fills"] or plan["stray_events"] or plan["trades"]):
+            st.success("Nothing to repair in this file." + (" Restart the bot(s) listed above."
+                                                             if plan["out_of_sync"] else ""))
+            return
+        busy = manager().running_symbols(rdb)
+        if busy:
+            st.warning(f"Stop {', '.join(sorted(busy))} first (they write to {rdb}), then repair, then start again.")
+        else:
+            st.caption("Make sure no bot on this file is running in a terminal either.")
+        confirm = st.text_input("Type REPAIR to confirm", key=f"rep_confirm_{rdb}")
+        if st.button("Repair", disabled=confirm != "REPAIR" or bool(busy), type="primary", key=f"rep_btn_{rdb}"):
+            done = repair_db(WORKDIR / rdb, apply=True)
+            st.success(f"Repaired {rdb}. Backup: `{Path(done['backup']).name}`. "
+                       "Now start the bot(s) again so they re-check their positions with OANDA.")
+
+
 with tab_ctl:
     html('<div class="ql-eyebrow">Start and stop</div><div class="ql-title">Control</div>'
          '<div class="ql-sub">Runs the same scripts you use in a terminal, in this folder, so they read '
@@ -530,6 +592,9 @@ with tab_ctl:
         start_ui(lambda: futures_command(fu_sym, fu_strat, fu_broker, fu_days, mins, fu_bal, fu_db, port), "fu")
 
     runs_panel()
+
+    st.write("")
+    repair_panel()
 
     st.write("")
     with st.expander("Kill switch: flatten, cancel and halt", icon=":material/emergency_home:"):
