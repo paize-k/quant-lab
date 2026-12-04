@@ -44,7 +44,7 @@ import time as _time
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -166,21 +166,26 @@ def run_one(strat: IFVG, bars, inst: str) -> Run:
 
 
 def job(args) -> Tuple[str, str, Dict[str, Run], float]:
-    inst, gran, data_dir, settings = args
+    inst, gran, data_dir, settings, cls, fixed = args
     t0 = _time.time()
     bars = _bars(load_candles(inst, gran, Path(data_dir)), inst)
-    out = {lab: run_one(IFVG(**params), bars, inst) for lab, params in settings}
+    out = {lab: run_one(cls(**fixed, **params), bars, inst) for lab, params in settings}
     return inst, gran, out, _time.time() - t0
 
 
-def run_universe(u: Universe, settings: List[Tuple[str, dict]], data_dir: Path, pool) -> None:
+def run_universe(u: Universe, settings: List[Tuple[str, dict]], data_dir: Path, pool,
+                 cls=IFVG, per_inst: Optional[Dict[str, dict]] = None) -> None:
+    """Run every setting on every instrument of ``u`` that has data.
+    ``per_inst`` adds fixed parameters for some instruments (e.g. a DAX
+    session time zone)."""
     have = []
     for inst in u.insts:
         if (data_dir / f"{inst}_{u.gran}.csv").exists():
             have.append(inst)
         else:
             u.missing.append(inst)
-    for inst, gran, out, secs in pool.imap_unordered(job, [(i, u.gran, str(data_dir), settings) for i in have]):
+    for inst, gran, out, secs in pool.imap_unordered(job, [(i, u.gran, str(data_dir), settings, cls, (per_inst or {}).get(i, {}))
+                                                              for i in have]):
         print(f"  {u.name}: {inst} {len(out)} runs ({secs:.0f}s)", file=sys.stderr)
         for lab, run in out.items():
             u.runs.setdefault(lab, {})[inst] = run
