@@ -335,22 +335,27 @@
     {
       "id": "ote-pullback",
       "name": "OTE pullback (62-79% fib retracement)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "TikTok (pew, OTEX), ICT",
       "added": "2026-12-04",
-      "tested": null,
-      "data": "OANDA candles: indices, gold, FX (free)",
+      "tested": "2026-12-04",
+      "data": "NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX",
       "why": "The free half of OTEX; test before paying for options data",
-      "rank": 3,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.39,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.27,
+        "trades_per_week": 1.4
+      },
+      "note": "0/24 settings profitable even before costs; no better than the same setups at a random 30-90% depth. 0/24 positive on Dow and DAX.",
+      "pr": 35,
+      "report": "reports/ote.html"
     },
     {
       "id": "otex-gex",
       "name": "OTE + GEX call/put walls (OTEX)",
-      "status": "queued",
+      "status": "blocked",
       "source": "TikTok (pew, OTEX)",
       "added": "2026-12-04",
       "tested": null,
@@ -358,7 +363,7 @@
       "why": "Only worth paying for if OTE alone shows something",
       "rank": 9,
       "metrics": {},
-      "note": "",
+      "note": "OTE alone showed no edge (4 Dec), so the paid options data isn't worth it",
       "pr": null,
       "report": null
     },
@@ -713,6 +718,16 @@
       "ts": "2026-12-04T14:16:20Z",
       "id": "ote-pullback",
       "text": "Started testing"
+    },
+    {
+      "ts": "2026-12-04T14:55:59Z",
+      "id": "ote-pullback",
+      "text": "Result: no edge (WF Sharpe -0.39, DSR 0.00, PBO 0.27)"
+    },
+    {
+      "ts": "2026-12-04T14:55:59Z",
+      "id": "otex-gex",
+      "text": "Blocked: OTE alone showed no edge (4 Dec), so the paid options data isn't worth it"
     }
   ]
 }
