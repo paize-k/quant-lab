@@ -371,6 +371,36 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "iv-expected-move-bands",
+      "name": "IV expected-move bands ('IV walls', ATrain Trades)",
+      "status": "queued",
+      "source": "Praise's TikTok (@atrain_trades, 4 Dec)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 + free daily VXN/VIX from Cboe",
+      "why": "Daily/weekly expected-move levels from implied vol (price x IV x sqrt(T)), traded as reversal zones. Same lab as the stakeof vol-band fade; IV adds forward-looking information GARCH lacks.",
+      "rank": 11,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "orb-ema-filter",
+      "name": "ORB first candle + 12 EMA filter (quantlabs)",
+      "status": "queued",
+      "source": "Praise's TikTok (@thequantbuilder, 4 Dec)",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 (already downloaded)",
+      "why": "Claims 1,448 trades 2020-26, 57% wins, profit factor 1.29. It's our ORB candle rule plus a 12-EMA trend filter: a one-parameter add-on to orb.py, cheap to check.",
+      "rank": 10,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -558,6 +588,16 @@
       "ts": "2026-12-04T12:01:23Z",
       "id": "hod-lod-vol-bands",
       "text": "Queued: Volatility-band HOD/LOD fade (stakeof '91% win rate')"
+    },
+    {
+      "ts": "2026-12-04T12:06:31Z",
+      "id": "iv-expected-move-bands",
+      "text": "Queued: IV expected-move bands ('IV walls', ATrain Trades)"
+    },
+    {
+      "ts": "2026-12-04T12:06:31Z",
+      "id": "orb-ema-filter",
+      "text": "Queued: ORB first candle + 12 EMA filter (quantlabs)"
     }
   ]
 }
