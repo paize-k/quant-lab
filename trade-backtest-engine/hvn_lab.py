@@ -258,6 +258,16 @@ def main(argv=None) -> int:
             h = u.stats(frozen)
             print(f"{u.name}: Sharpe {h['sharpe']:.2f}, R mid {h['r_mid']:+.3f}, R net {h['r_net']:+.3f}, "
                   f"{h['trades_yr']:.0f}/yr")
+    print("\nper setting (discovery): sharpe, R mid, R net, trades/yr")
+    for lab in sorted(labels, key=lambda l: -disc.stats(l)["sharpe"]):
+        t = disc.stats(lab)
+        print(f"  {lab}: {t['sharpe']:+.2f} {t['r_mid']:+.3f} {t['r_net']:+.3f} {t['trades_yr']:.0f}")
+    for u in holds:
+        if u.runs:
+            sh = [u.stats(l)["sharpe"] for l in labels]
+            mid = [u.stats(l)["r_mid"] for l in labels]
+            print(f"{u.name}: best Sharpe {max(sh):.2f}, {sum(x > 0 for x in sh)}/{len(sh)} positive, "
+                  f"mean R mid {np.mean(mid):+.3f}")
     print(f"wrote {a.out}")
     return 0
 
