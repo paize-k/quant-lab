@@ -19,6 +19,7 @@ lives.
 | [Telegram trade alerts](telegram-alerts.md) | BotFather setup, producer/consumer queues and why alerts can't block the bot, retries and back-off, keeping tokens out of logs, sizing a copy at the same risk %, prop-firm daily and trailing loss limits in R |
 | [Milestone 5c: volume profile ledges](milestone-5c-volume-profile-ledges.md) | Volume profiles from 1-minute bars, POC and value area, LVNs ("ledges"), 30-minute TPO and acceptance, single prints, SMT/ISMT divergence, turning a discretionary model into rules, random-level and random-direction controls, the how-to-review guide for that PR |
 | [Milestone 5d: wider trend universe](milestone-5d-wider-trend-universe.md) | Where trades per week come from, the currency-exposure cap, correlation and the effective number of bets (N_eff), OANDA-style financing from policy rates, prop-firm trailing and daily loss rules, the "past winners" selection test, the how-to-review guide for that PR |
+| [Strategy test: IFVG](strategy-ifvg.md) | Fair value gaps and inversions as rules, cost per trade in R (spread / stop), expectancy at mid vs after costs, coin-flip direction baselines, the how-to-review guide for that PR. Running results for every idea: [strategy scoreboard](../strategy-scoreboard.md) |
 
 Code paths are relative to `trade-backtest-engine/`. Chapters 1 to 4 describe
 the Milestone 2 code (PR #2), so some linked files only exist on `main` once
