@@ -52,12 +52,23 @@ from backtest_report import CSS, _png  # noqa: E402
 from ifvg_lab import Universe, _f, as_family, run_universe  # noqa: E402
 from quant_lab.core.wfo import param_grid  # noqa: E402
 from quant_lab.forex.strategies.orb import OpeningRangeBreakout  # noqa: E402
+from quant_lab.research.lab_progress import LabProgress  # noqa: E402
 from strategy_lab import _label, ann_sharpe, grade  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 GRID = {
     "or_minutes": [5, 15, 30],
     "mode": ["candle", "breakout"],
+    "stop": ["range", "atr"],
+    "rr": [2.0, 10.0],
+}
+# --ema N: the quantlabs TikTok variant. The first candle (or the opening range)
+# must close on the right side of an N-period EMA of 5-minute closes; "ema" mode
+# takes the direction from the EMA alone. Baseline adds the same setting with
+# no filter, so the report shows what the filter itself adds.
+GRID_EMA = {
+    "or_minutes": [5, 15],
+    "mode": ["candle", "ema"],
     "stop": ["range", "atr"],
     "rr": [2.0, 10.0],
 }
@@ -68,8 +79,10 @@ HOLDOUTS = [("Dow 30, M5", ["US30_USD"], "M5"), ("DAX, M5", ["DE30_EUR"], "M5")]
 N_SEEDS = 30
 
 
-def settings() -> list:
-    return [(_label(p), p) for p in param_grid(GRID)]
+def settings(ema: int = 0) -> list:
+    if not ema:
+        return [(_label(p), p) for p in param_grid(GRID)]
+    return [(_label(p), {**p, "ema": ema}) for p in param_grid(GRID_EMA)]
 
 
 def yearly(r: pd.Series) -> pd.Series:
@@ -106,8 +119,10 @@ def write(path: Path, disc: Universe, fam, frozen: str, base: dict, holds: List[
         pos = np.mean([u.stats(l)["sharpe"] > 0 for l in labels]) * 100
         hold_rows += row(u.name, u, frozen).replace("</tr>", f"<td>{_f(blend)}</td><td>{pos:.0f}%</td></tr>")
     base_rows = ""
-    for name, s in (("ORB (frozen setting)", real), ("Always long, same stop and exit", long_s),
-                    ("Every trade reversed", fade_s)):
+    rows = [("ORB (frozen setting)", real), ("Always long, same stop and exit", long_s), ("Every trade reversed", fade_s)]
+    if base.get("nofilter"):
+        rows.insert(1, ("Same setting without the EMA filter", base["nofilter"]))
+    for name, s in rows:
         base_rows += (f"<tr><th>{name}</th><td>{s['trades_yr']:.0f}</td><td>{_f(s['r_mid'], sign=True)}</td>"
                       f"<td>{_f(s['r_net'], sign=True)}</td><td>{_f(s['sharpe'])}</td><td>{s['ret_yr']:+.1f}%</td>"
                       f"<td>{s['dd']:.0f}%</td></tr>")
@@ -205,15 +220,23 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=str(HERE / "reports" / "orb.html"))
     ap.add_argument("--seeds", type=int, default=N_SEEDS)
     ap.add_argument("--workers", type=int, default=max(1, mp.cpu_count()))
+    ap.add_argument("--ema", type=int, default=0, help="test the EMA-filter variant with this EMA period")
+    ap.add_argument("--idea", default=None, help="id in strategy_search.json, for the dashboard progress bar")
     a = ap.parse_args(argv)
+    if a.ema and a.out == str(HERE / "reports" / "orb.html"):
+        a.out = str(HERE / "reports" / f"orb_ema{a.ema}.html")
     data_dir = Path(a.data_dir)
-    sets = settings()
+    sets = settings(a.ema)
     labels = [l for l, _ in sets]
     cls = OpeningRangeBreakout
+    n_disc = len(DISCOVERY[1])
+    total = (n_disc * len(sets) + n_disc * (a.seeds + 2 + (1 if a.ema else 0))
+             + sum(len(i) for _, i, _ in HOLDOUTS) * len(sets))
+    prog = LabProgress(a.idea or ("orb-ema-filter" if a.ema else "orb-5m"), total)
 
     with mp.Pool(a.workers) as pool:
         disc = Universe(*DISCOVERY)
-        run_universe(disc, sets, data_dir, pool, cls, PER_INST)
+        run_universe(disc, sets, data_dir, pool, cls, PER_INST, prog)
         if not disc.runs:
             raise SystemExit("no discovery data: download M5 for NAS100_USD and SPX500_USD first")
         fam = as_family(disc, labels)
@@ -223,15 +246,19 @@ def main(argv=None) -> int:
         bl = Universe("baselines", disc.insts, disc.gran)
         extra = [(f"coin{s}", {**params, "flip": 0.5, "seed": s}) for s in range(1, a.seeds + 1)]
         extra += [("fade", {**params, "flip": 1.0}), ("long", {**params, "mode": "long"})]
-        run_universe(bl, extra, data_dir, pool, cls, PER_INST)
+        if a.ema:
+            extra += [("nofilter", {**params, "ema": 0, "mode": "candle" if params["mode"] == "ema" else params["mode"]})]
+        run_universe(bl, extra, data_dir, pool, cls, PER_INST, prog)
         base = {"coin": [bl.stats(f"coin{s}") for s in range(1, a.seeds + 1)],
-                "fade": bl.stats("fade"), "long": bl.stats("long"), "long_daily": bl.portfolio("long")}
+                "fade": bl.stats("fade"), "long": bl.stats("long"), "long_daily": bl.portfolio("long"),
+                "nofilter": bl.stats("nofilter") if a.ema else None}
 
         holds = []
         for name, insts, gran in HOLDOUTS:
             u = Universe(name, insts, gran)
-            run_universe(u, sets, data_dir, pool, cls, PER_INST)
+            run_universe(u, sets, data_dir, pool, cls, PER_INST, prog)
             holds.append(u)
+    prog.finish()
 
     write(Path(a.out), disc, fam, frozen, base, holds, labels)
     r = fam.result
@@ -244,6 +271,18 @@ def main(argv=None) -> int:
     coin = np.array([c["sharpe"] for c in base["coin"]])
     print(f"coin mean {coin.mean():.2f}, beat {(coin < s['sharpe']).mean() * 100:.0f}%; fade {base['fade']['sharpe']:.2f}; "
           f"long {base['long']['sharpe']:.2f} (R net {base['long']['r_net']:+.3f})")
+    if base.get("nofilter"):
+        nf = base["nofilter"]
+        print(f"without EMA filter: Sharpe {nf['sharpe']:.2f}, R mid {nf['r_mid']:+.3f}, R net {nf['r_net']:+.3f}, "
+              f"{nf['trades_yr']:.0f} trades/yr")
+    print("\nper setting (discovery): sharpe, R mid, R net, trades/yr")
+    for lab in sorted(labels, key=lambda l: -disc.stats(l)["sharpe"]):
+        t = disc.stats(lab)
+        print(f"  {lab}: {t['sharpe']:+.2f} {t['r_mid']:+.3f} {t['r_net']:+.3f} {t['trades_yr']:.0f}")
+    for u in holds:
+        if u.runs:
+            sh = [u.stats(l)["sharpe"] for l in labels]
+            print(f"{u.name}: best Sharpe {max(sh):.2f}, {sum(x > 0 for x in sh)}/{len(sh)} positive")
     for u in holds:
         if u.runs:
             h = u.stats(frozen)

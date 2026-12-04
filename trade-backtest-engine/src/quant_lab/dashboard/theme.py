@@ -61,7 +61,7 @@ def palette(theme_type: Optional[str]) -> Dict[str, str]:
 def css(p: Dict[str, str]) -> str:
     return f"""<style>
 :root {{ --ql-card:{p['card']}; --ql-border:{p['border']}; --ql-muted:{p['muted']};
-        --ql-up:{p['up']}; --ql-down:{p['down']}; --ql-text:{p['text']}; }}
+        --ql-up:{p['up']}; --ql-down:{p['down']}; --ql-text:{p['text']}; --ql-primary:{p['primary']}; }}
 .stApp {{ background:{p['page']}; }}
 .block-container {{ padding-top:2.2rem; max-width:1480px; }}
 [class*="st-key-card"] {{ background:var(--ql-card); border:1px solid var(--ql-border);
@@ -93,6 +93,8 @@ def css(p: Dict[str, str]) -> str:
 .ql-arrow {{ align-self:center; color:var(--ql-muted); }}
 .ql-idea {{ padding:10px 0; border-top:1px solid var(--ql-border); }}
 .ql-idea:first-of-type {{ border-top:0; padding-top:2px; }}
+.ql-bar {{ height:8px; border-radius:4px; background:var(--ql-border); overflow:hidden; margin-top:6px; }}
+.ql-bar > span {{ display:block; height:100%; background:var(--ql-primary); border-radius:4px; transition:width .6s; }}
 .ql-feed {{ font-size:.85rem; padding:5px 0; border-top:1px solid var(--ql-border); }}
 [data-testid="stSidebar"] .ql-title {{ font-size:1.1rem; }}
 [data-testid="stTabs"] button p {{ font-weight:600; }}

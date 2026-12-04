@@ -118,3 +118,32 @@ def test_breakout_mode_waits_for_a_close_outside_the_range():
 def test_dax_session_settings():
     s = OpeningRangeBreakout(tz="Europe/Berlin", open_time="09:00", close_time="17:30")
     assert s.params["close_time"] == "17:30" and Side.FLAT is Side(0)
+
+
+def _entries(strat, days):
+    state = StrategyState(equity=100_000)
+    got = []
+    for b in bars(days):
+        state.push(b, strat.max_history)
+        x = strat.on_bar(b, state)
+        if x.is_entry:
+            got.append(x.action)
+    return got
+
+
+def test_ema_filter_allows_trades_with_the_trend_and_blocks_against_it():
+    flat = DAYS[:2]
+    # flat history: EMA ~ 20000, an up first candle closes above it -> long allowed
+    assert _entries(OpeningRangeBreakout(atr_period=2, ema=12), flat + [(DAYS[2], +1)]) == [SignalAction.ENTER_LONG]
+    # day 2 trends up all session, so day 3's EMA starts well above the 20000 open:
+    # an up first candle still closes below the EMA -> blocked
+    trend = [DAYS[0], (DAYS[1], +1, 2.0), (DAYS[2], +1)]
+    assert _entries(OpeningRangeBreakout(atr_period=2), trend) == [SignalAction.ENTER_LONG]
+    assert _entries(OpeningRangeBreakout(atr_period=2, ema=12), trend) == []
+    # ema mode takes the side from the EMA alone: close below it -> short
+    assert _entries(OpeningRangeBreakout(atr_period=2, ema=12, mode="ema"), trend) == [SignalAction.ENTER_SHORT]
+
+
+def test_ema_mode_needs_a_period():
+    with pytest.raises(ValueError):
+        OpeningRangeBreakout(mode="ema")

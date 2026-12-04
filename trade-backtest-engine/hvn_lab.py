@@ -51,6 +51,7 @@ from backtest_report import CSS, _png  # noqa: E402
 from ifvg_lab import Universe, _f, as_family, run_universe  # noqa: E402
 from quant_lab.core.wfo import param_grid  # noqa: E402
 from quant_lab.forex.strategies.hvn_break import HVNFailedBreak  # noqa: E402
+from quant_lab.research.lab_progress import LabProgress  # noqa: E402
 from strategy_lab import _label, ann_sharpe, grade  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -214,10 +215,13 @@ def main(argv=None) -> int:
     sets = settings()
     labels = [l for l, _ in sets]
     cls = HVNFailedBreak
+    n_disc = len(DISCOVERY[1])
+    total = n_disc * len(sets) + n_disc * (2 * a.seeds + 1) + sum(len(i) for _, i, _ in HOLDOUTS) * len(sets)
+    prog = LabProgress("hvn-failed-break", total)
 
     with mp.Pool(a.workers) as pool:
         disc = Universe(*DISCOVERY)
-        run_universe(disc, sets, data_dir, pool, cls, PER_INST)
+        run_universe(disc, sets, data_dir, pool, cls, PER_INST, prog)
         if not disc.runs:
             raise SystemExit("no discovery data: download M5 for NAS100_USD and SPX500_USD first")
         fam = as_family(disc, labels)
@@ -228,7 +232,7 @@ def main(argv=None) -> int:
         extra = [(f"coin{s}", {**params, "flip": 0.5, "seed": s}) for s in range(1, a.seeds + 1)]
         extra += [(f"rand{s}", {**params, "profile": "random", "seed": s}) for s in range(1, a.seeds + 1)]
         extra += [("fade", {**params, "flip": 1.0})]
-        run_universe(bl, extra, data_dir, pool, cls, PER_INST)
+        run_universe(bl, extra, data_dir, pool, cls, PER_INST, prog)
         base = {"coin": [bl.stats(f"coin{s}") for s in range(1, a.seeds + 1)],
                 "rand": [bl.stats(f"rand{s}") for s in range(1, a.seeds + 1)],
                 "fade": bl.stats("fade"),
@@ -237,8 +241,9 @@ def main(argv=None) -> int:
         holds = []
         for name, insts, gran in HOLDOUTS:
             u = Universe(name, insts, gran)
-            run_universe(u, sets, data_dir, pool, cls, PER_INST)
+            run_universe(u, sets, data_dir, pool, cls, PER_INST, prog)
             holds.append(u)
+    prog.finish()
 
     write(Path(a.out), disc, fam, frozen, base, holds, labels)
     r = fam.result
