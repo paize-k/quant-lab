@@ -212,7 +212,15 @@
       },
       "note": "Promising on Nasdaq+S&P (beats coin flips and always-long) but flat on unseen Dow and DAX; WF return comes from high-turnover settings (64% DD). Paper forward test only, with Praise's OK.",
       "pr": 28,
-      "report": "reports/orb.html"
+      "report": "reports/orb.html",
+      "paper": {
+        "since": "2026-12-04",
+        "until": null,
+        "setting": "or15 breakout range rr2",
+        "instruments": "NAS100_USD,SPX500_USD",
+        "bot": "run_forex_bot.py --strategy orb --broker oanda",
+        "pr": 29
+      }
     },
     {
       "id": "hvn-failed-break",
@@ -525,6 +533,11 @@
       "ts": "2026-12-04T07:45:58Z",
       "id": "hvn-failed-break",
       "text": "Started testing: Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y"
+    },
+    {
+      "ts": "2026-12-04T11:36:55Z",
+      "id": "orb-5m",
+      "text": "Paper forward test started: or15 breakout range rr2 on NAS100_USD,SPX500_USD"
     }
   ]
 }

@@ -10,6 +10,11 @@ Statuses move left to right::
     queued -> testing -> no_edge | weak | promising | credible
           \\-> blocked (waiting on data or on another result)
 
+A tested idea can also be put on a **paper forward test** (``paper``): a live
+bot trades one frozen setting on a practice account. That is a separate field,
+not a status, so the backtest verdict stays as it was until the forward test
+is judged and a new ``result`` is recorded.
+
 The grades are the same bar as ``strategy_lab.grade``: Credible = walk-forward
 Sharpe > 0.5, deflated Sharpe > 0.9 and PBO < 0.3; Promising = walk-forward
 Sharpe > 0.3 and PBO < 0.5; Weak = walk-forward Sharpe > 0; otherwise No edge.
@@ -47,7 +52,9 @@ METRICS = {
     "net_return_pct_yr": ("Net return / yr %", "walk-forward return a year after spreads, fees and swaps"),
 }
 FIELDS = ("id", "name", "status", "source", "added", "tested", "data", "why", "rank", "metrics",
-          "note", "pr", "report")
+          "note", "pr", "report", "paper")
+OPTIONAL = ("paper",)   # only written when set, so older entries stay as they were
+PAPER_FIELDS = ("since", "until", "setting", "instruments", "bot", "pr")
 
 
 class SearchLogError(ValueError):
@@ -94,6 +101,11 @@ class SearchLog:
         order = {TESTING: 0, QUEUED: 1, BLOCKED: 2}
         q = [s for s in self.strategies if s["status"] in PIPELINE]
         return sorted(q, key=lambda s: (order[s["status"]], s.get("rank") or 999, s.get("added") or "", s["id"]))
+
+    def on_paper(self) -> List[Dict[str, Any]]:
+        """Ideas with a paper forward test running now, oldest first."""
+        live = [s for s in self.strategies if s.get("paper") and not s["paper"].get("until")]
+        return sorted(live, key=lambda s: (s["paper"]["since"], s["id"]))
 
     def counts(self) -> Dict[str, int]:
         c = {k: 0 for k in STATUSES}
@@ -155,10 +167,43 @@ class SearchLog:
         validate_strategy(s)
         return s
 
+    def start_paper(self, sid: str, *, setting: str, instruments: str, bot: str = "", pr: Optional[int] = None,
+                    note: str = "", today: Optional[str] = None) -> Dict[str, Any]:
+        s = self.get(sid)
+        if s["status"] not in VERDICTS:
+            raise SearchLogError(f"{sid}: record a backtest result before a paper forward test")
+        if s.get("paper") and not s["paper"].get("until"):
+            raise SearchLogError(f"{sid}: a paper test is already running (since {s['paper']['since']})")
+        if not setting or not instruments:
+            raise SearchLogError("a paper test needs the frozen --setting and the --instruments it trades")
+        s["paper"] = {"since": today or date.today().isoformat(), "until": None, "setting": setting,
+                      "instruments": instruments, "bot": bot or None, "pr": pr}
+        if note:
+            s["note"] = note
+        self._log(sid, f"Paper forward test started: {setting} on {instruments}")
+        validate_strategy(s)
+        return s
+
+    def stop_paper(self, sid: str, note: str = "", today: Optional[str] = None) -> Dict[str, Any]:
+        s = self.get(sid)
+        if not s.get("paper") or s["paper"].get("until"):
+            raise SearchLogError(f"{sid}: no paper test is running")
+        s["paper"]["until"] = today or date.today().isoformat()
+        if note:
+            s["note"] = note
+        self._log(sid, "Paper forward test stopped" + (f": {note}" if note else ""))
+        validate_strategy(s)
+        return s
+
     # ---------------------------------------------------------------- disk
     def to_json(self) -> str:
+        def row(s):
+            out = {k: s.get(k) for k in FIELDS if not (k in OPTIONAL and s.get(k) is None)}
+            if out.get("paper"):
+                out["paper"] = {k: out["paper"].get(k) for k in PAPER_FIELDS}
+            return out
         doc = {"schema": SCHEMA, "about": self.about,
-               "strategies": [{k: s.get(k) for k in FIELDS} for s in self.strategies],
+               "strategies": [row(s) for s in self.strategies],
                "activity": sorted(self.activity, key=lambda a: a["ts"])}
         return json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
 
@@ -180,6 +225,16 @@ def validate_strategy(s: Dict[str, Any]) -> None:
     for k in ("added", "tested"):
         if s.get(k):
             date.fromisoformat(s[k])
+    paper = s.get("paper")
+    if paper is not None:
+        if not isinstance(paper, dict) or not paper.get("since"):
+            raise SearchLogError(f"{sid}: 'paper' needs at least a 'since' date")
+        unknown = set(paper) - set(PAPER_FIELDS)
+        if unknown:
+            raise SearchLogError(f"{sid}: unknown paper fields {sorted(unknown)}")
+        for k in ("since", "until"):
+            if paper.get(k):
+                date.fromisoformat(paper[k])
 
 
 def parse(text: str) -> SearchLog:
