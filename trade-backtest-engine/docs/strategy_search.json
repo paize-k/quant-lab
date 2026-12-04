@@ -395,17 +395,22 @@
     {
       "id": "orb-ema-filter",
       "name": "ORB first candle + 12 EMA filter (quantlabs)",
-      "status": "testing",
+      "status": "weak",
       "source": "Praise's TikTok (@thequantbuilder, 4 Dec)",
       "added": "2026-12-04",
-      "tested": null,
-      "data": "OANDA NAS100/SPX500 M5 (already downloaded)",
+      "tested": "2026-12-04",
+      "data": "NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX",
       "why": "Claims 1,448 trades 2020-26, 57% wins, profit factor 1.29. It's our ORB candle rule plus a 12-EMA trend filter: a one-parameter add-on to orb.py, cheap to check.",
-      "rank": 10,
-      "metrics": {},
-      "note": "Adding a 12-EMA filter to the ORB rules; same NAS100+SPX500 M5 8y data, Dow/DAX holdouts",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 1.05,
+        "deflated_sharpe": 0.71,
+        "pbo": 0.08,
+        "trades_per_week": 9.8
+      },
+      "note": "Promising on the numbers, but always-long with the same stop and 10R exit did better (Sharpe 1.00 vs 0.94); the EMA mostly adds long bias. Lost after costs on Dow and DAX; 83% drawdown.",
       "pr": null,
-      "report": null
+      "report": "reports/orb_ema12.html"
     },
     {
       "id": "sentiment-tilt-indices",
@@ -698,6 +703,11 @@
       "ts": "2026-12-04T13:37:36Z",
       "id": "orb-ema-filter",
       "text": "Started testing: Adding a 12-EMA filter to the ORB rules; same NAS100+SPX500 M5 8y data, Dow/DAX holdouts"
+    },
+    {
+      "ts": "2026-12-04T14:04:34Z",
+      "id": "orb-ema-filter",
+      "text": "Result: weak (WF Sharpe +1.05, DSR 0.71, PBO 0.08)"
     }
   ]
 }
