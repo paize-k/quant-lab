@@ -335,7 +335,7 @@
     {
       "id": "ote-pullback",
       "name": "OTE pullback (62-79% fib retracement)",
-      "status": "queued",
+      "status": "testing",
       "source": "TikTok (pew, OTEX), ICT",
       "added": "2026-12-04",
       "tested": null,
@@ -708,6 +708,11 @@
       "ts": "2026-12-04T14:04:34Z",
       "id": "orb-ema-filter",
       "text": "Result: weak (WF Sharpe +1.05, DSR 0.71, PBO 0.08)"
+    },
+    {
+      "ts": "2026-12-04T14:16:20Z",
+      "id": "ote-pullback",
+      "text": "Started testing"
     }
   ]
 }
