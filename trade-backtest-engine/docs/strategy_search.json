@@ -217,7 +217,7 @@
     {
       "id": "hvn-failed-break",
       "name": "HVN + failed break (Orderflow Sniper, free part)",
-      "status": "queued",
+      "status": "testing",
       "source": "TikTok (Praise, 3 Dec)",
       "added": "2026-12-03",
       "tested": null,
@@ -225,7 +225,7 @@
       "why": "Tests whether the level matters before paying for order-flow data",
       "rank": 2,
       "metrics": {},
-      "note": "",
+      "note": "Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y",
       "pr": null,
       "report": null
     },
@@ -520,6 +520,11 @@
       "ts": "2026-12-04T07:45:13Z",
       "id": "orb-5m",
       "text": "Result: weak (WF Sharpe +0.83, DSR 0.52, PBO 0.45)"
+    },
+    {
+      "ts": "2026-12-04T07:45:58Z",
+      "id": "hvn-failed-break",
+      "text": "Started testing: Testing on OANDA 5-min index CFDs (tick volume as the volume proxy), 8y"
     }
   ]
 }
