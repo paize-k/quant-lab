@@ -4,18 +4,22 @@
       "PowerShell(C:\\Python314\\python.exe orb_lab.py *)",
       "PowerShell(C:\\Python314\\python.exe hvn_lab.py *)",
       "PowerShell(C:\\Python314\\python.exe ifvg_lab.py *)",
+      "PowerShell(C:\\Python314\\python.exe ote_lab.py *)",
       "PowerShell(C:\\Python314\\python.exe -m pytest *)",
       "PowerShell(C:/Python314/python.exe orb_lab.py *)",
       "PowerShell(C:/Python314/python.exe hvn_lab.py *)",
       "PowerShell(C:/Python314/python.exe ifvg_lab.py *)",
+      "PowerShell(C:/Python314/python.exe ote_lab.py *)",
       "PowerShell(C:/Python314/python.exe -m pytest *)",
       "Bash(C:\\Python314\\python.exe orb_lab.py *)",
       "Bash(C:\\Python314\\python.exe hvn_lab.py *)",
       "Bash(C:\\Python314\\python.exe ifvg_lab.py *)",
+      "Bash(C:\\Python314\\python.exe ote_lab.py *)",
       "Bash(C:\\Python314\\python.exe -m pytest *)",
       "Bash(C:/Python314/python.exe orb_lab.py *)",
       "Bash(C:/Python314/python.exe hvn_lab.py *)",
       "Bash(C:/Python314/python.exe ifvg_lab.py *)",
+      "Bash(C:/Python314/python.exe ote_lab.py *)",
       "Bash(C:/Python314/python.exe -m pytest *)"
     ]
   }
