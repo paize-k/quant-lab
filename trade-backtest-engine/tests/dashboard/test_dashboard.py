@@ -413,3 +413,11 @@ def test_repair_removes_copies_and_fixes_pnl(tmp_path):
     again = repair(db, apply=True)
     assert again["backup"] is None and not again["trades"]
     assert any("restart" in line for line in describe(again))
+
+
+def test_repair_ignores_a_file_that_is_not_a_bot_database(tmp_path):
+    from quant_lab.core.live.repair import repair
+    other = tmp_path / "other.db"
+    sqlite3.connect(other).close()
+    assert repair(other, apply=True) == {"duplicate_fills": [], "stray_events": [], "trades": [],
+                                         "out_of_sync": [], "backup": None}

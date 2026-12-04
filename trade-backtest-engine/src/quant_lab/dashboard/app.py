@@ -29,6 +29,7 @@ import streamlit as st
 
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard import theme as T
+from quant_lab.core.live.repair import describe as describe_repair, repair as repair_db
 from quant_lab.research import lab_progress as LP
 from quant_lab.research import search_log as SL
 from quant_lab.dashboard.processes import (
@@ -165,7 +166,7 @@ with st.sidebar:
                                format_func=lambda s: "off" if s == 0 else f"{s}s")
     st.divider()
     html('<div class="ql-note">Read-only: the dashboard never writes a bot\'s database, except the '
-         'paper clean-up, which backs it up first.</div>')
+         'paper clean-up and the fill repair, which back it up first.</div>')
 DB = WORKDIR / db_name
 
 tab_mon, tab_search, tab_ctl, tab_rep = st.tabs(["Monitor", "Strategy search", "Control", "Reports"])
@@ -492,6 +493,39 @@ def runs_panel() -> None:
         st.rerun()
 
 
+def repair_panel() -> None:
+    """Button form of ``repair_shared_account.py``: shows what it would change,
+    writes only after REPAIR is typed, and never while a bot on that file runs here."""
+    names = [p.name for p in D.find_state_dbs(WORKDIR)]
+    with st.expander("Repair copied fills (bots sharing one OANDA account, before the 4 Dec fix)",
+                     icon=":material/build:"):
+        if not names:
+            st.caption("No state databases in this folder.")
+            return
+        st.write("Until 4 Dec 2026 bots on one account (ORB, Donchian) recorded each other's fills: "
+                 "copied fill rows, P&L counted twice, wrong bot states. This removes the copies and "
+                 "recomputes the affected trades from OANDA's realised P&L. A backup (`*.bak`) is saved "
+                 "first. Bot states are not edited: restart the bot afterwards and it re-checks with OANDA.")
+        default = names.index("forex_orb.db") if "forex_orb.db" in names else 0
+        rdb = st.selectbox("Database", names, index=default, key="rep_db")
+        plan = repair_db(WORKDIR / rdb)
+        st.markdown("\n".join(f"- {line}" for line in describe_repair(plan)))
+        if not (plan["duplicate_fills"] or plan["stray_events"] or plan["trades"]):
+            st.success("Nothing to repair in this file." + (" Restart the bot(s) listed above."
+                                                             if plan["out_of_sync"] else ""))
+            return
+        busy = manager().running_symbols(rdb)
+        if busy:
+            st.warning(f"Stop {', '.join(sorted(busy))} first (they write to {rdb}), then repair, then start again.")
+        else:
+            st.caption("Make sure no bot on this file is running in a terminal either.")
+        confirm = st.text_input("Type REPAIR to confirm", key=f"rep_confirm_{rdb}")
+        if st.button("Repair", disabled=confirm != "REPAIR" or bool(busy), type="primary", key=f"rep_btn_{rdb}"):
+            done = repair_db(WORKDIR / rdb, apply=True)
+            st.success(f"Repaired {rdb}. Backup: `{Path(done['backup']).name}`. "
+                       "Now start the bot(s) again so they re-check their positions with OANDA.")
+
+
 with tab_ctl:
     html('<div class="ql-eyebrow">Start and stop</div><div class="ql-title">Control</div>'
          '<div class="ql-sub">Runs the same scripts you use in a terminal, in this folder, so they read '
@@ -558,6 +592,9 @@ with tab_ctl:
         start_ui(lambda: futures_command(fu_sym, fu_strat, fu_broker, fu_days, mins, fu_bal, fu_db, port), "fu")
 
     runs_panel()
+
+    st.write("")
+    repair_panel()
 
     st.write("")
     with st.expander("Kill switch: flatten, cancel and halt", icon=":material/emergency_home:"):

@@ -67,9 +67,14 @@ def repair(db: PathLike, apply: bool = False) -> Dict[str, Any]:
     """Report (and with ``apply=True`` fix) what the shared-account bug left
     in ``db``. Returns the plan, plus ``backup`` when it wrote anything."""
     path = Path(db)
-    con = sqlite3.connect(str(path), timeout=10)
+    # a look opens read-only, so it can't touch a file a running bot is writing
+    con = (sqlite3.connect(str(path), timeout=10) if apply
+           else sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=10))
     try:
-        plan = _plan(con)
+        try:
+            plan = _plan(con)
+        except sqlite3.OperationalError:          # not a bot state file (no such table)
+            plan = {"duplicate_fills": [], "stray_events": [], "trades": [], "out_of_sync": []}
         plan["backup"] = None
         if not apply or not (plan["duplicate_fills"] or plan["stray_events"] or plan["trades"]):
             return plan

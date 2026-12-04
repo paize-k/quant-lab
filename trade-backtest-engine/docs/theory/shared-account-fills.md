@@ -77,7 +77,11 @@ forex_donchian.db: 6 duplicate fills, 6 stray events
 
 1. Stop the ORB and Donchian bots (Control tab, Stop).
 2. `git pull`
-3. `python repair_shared_account.py` (look), then `python repair_shared_account.py --apply`.
+3. Dashboard, **Control** tab, expander **Repair copied fills**: pick
+   `forex_orb.db`, read what it will change, type REPAIR, press Repair. Then
+   the same for `forex_donchian.db`. (Terminal alternative:
+   `python repair_shared_account.py`, then again with `--apply`.) The button
+   is disabled while a bot started from the dashboard is writing to that file.
 4. Start both bots again. On start each bot re-checks with OANDA
    ("reconcile"), so SPX500 goes back to *in position*. Its strategy then
    sees a short held outside the session and **closes it on the first 5-minute
