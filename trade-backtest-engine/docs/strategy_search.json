@@ -406,6 +406,21 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "sentiment-tilt-indices",
+      "name": "News-sentiment tilt on index/commodity CFDs (HARLF-style)",
+      "status": "queued",
+      "source": "Praise's TikTok (chrispathway) via AI-papers thread, PR #31",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA daily CFDs (SPX500, NAS100, US30, DE30, UK100, JP225, HK33, CN50, XAU, XAG, WTICO) + free GDELT tone 2015+",
+      "why": "HARLF (arXiv 2507.18560) claims monthly FinBERT sentiment helps a long-only index/commodity portfolio, but best-of-11 variants, no costs, re-scraped news. Honest test: equal-weight / inverse-vol / 12m momentum baselines first, then tilt by point-in-time GDELT tone; ~120 rebalances, wide error bars.",
+      "rank": 13,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -613,6 +628,11 @@
       "ts": "2026-12-04T12:12:27Z",
       "id": "hvn-absorption",
       "text": "Blocked: Free half (HVN failed break) showed no edge vs random levels on 8y of index CFDs; only worth paid order-flow data if there's a separate reason to expect absorption itself to carry the edge."
+    },
+    {
+      "ts": "2026-12-04T12:14:04Z",
+      "id": "sentiment-tilt-indices",
+      "text": "Queued: News-sentiment tilt on index/commodity CFDs (HARLF-style)"
     }
   ]
 }
