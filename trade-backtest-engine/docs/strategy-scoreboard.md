@@ -1,5 +1,10 @@
 # Strategy scoreboard
 
+> Statuses and numbers for every idea also live in `strategy_search.json`, which the
+> dashboard's **Strategy search** tab draws. Record changes there with
+> `python log_strategy.py` (see `docs/theory/strategy-search-tab.md`); this page keeps
+> the method, lessons and reasoning.
+
 Every strategy idea we test goes here, with the same bar for all of them:
 real OANDA bid/ask spreads and swaps (or exchange fees for futures),
 walk-forward scoring on unseen years, deflated Sharpe for the number of

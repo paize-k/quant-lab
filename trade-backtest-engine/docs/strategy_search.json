@@ -1,0 +1,474 @@
+{
+  "schema": 1,
+  "about": "Strategy search log. Source of truth for what has been tested and what is queued; the dashboard's Strategy search tab draws it. Change it with log_strategy.py. Grades follow strategy_lab.grade; method and lessons are in docs/strategy-scoreboard.md.",
+  "strategies": [
+    {
+      "id": "eurusd-hybrid",
+      "name": "EUR/USD 15m regime hybrid (live bot)",
+      "status": "no_edge",
+      "source": "Own build",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "EUR/USD M15/M5 2y",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -3.39
+      },
+      "note": "Costs swamp the edge at 15 minutes. Still runs on paper as a plumbing test.",
+      "pr": 16,
+      "report": null
+    },
+    {
+      "id": "hourly-range-reversion",
+      "name": "Hourly range reversion",
+      "status": "no_edge",
+      "source": "Own idea",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "Majors, crosses, gold H1",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.73
+      },
+      "note": "Best of -0.73 to -2.20 across markets. Spread eats the small wins.",
+      "pr": 16,
+      "report": null
+    },
+    {
+      "id": "xs-momentum-fx",
+      "name": "Cross-sectional momentum (FX)",
+      "status": "no_edge",
+      "source": "Academic",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "7 majors daily",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.47
+      },
+      "note": "",
+      "pr": 16,
+      "report": null
+    },
+    {
+      "id": "ts-momentum-fx",
+      "name": "Time-series momentum (FX)",
+      "status": "no_edge",
+      "source": "Academic",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "7 majors daily",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.41
+      },
+      "note": "",
+      "pr": 16,
+      "report": null
+    },
+    {
+      "id": "carry",
+      "name": "Carry (rate differential)",
+      "status": "no_edge",
+      "source": "Academic",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "7 majors daily",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.27
+      },
+      "note": "Loses on its own but helps as a filter on trend.",
+      "pr": 16,
+      "report": null
+    },
+    {
+      "id": "gold-trend-filter",
+      "name": "Gold trend filter vs vol-targeted hold",
+      "status": "weak",
+      "source": "Own idea",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "XAU H4 10y",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.29
+      },
+      "note": "Vol-targeted buy and hold (Sharpe 0.51) beat the trend filter.",
+      "pr": 17,
+      "report": "reports/gold_trend_filter.html"
+    },
+    {
+      "id": "donchian-7",
+      "name": "Donchian trend, 7 majors",
+      "status": "weak",
+      "source": "Classic trend following",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "7 majors H4 10y",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.19,
+        "deflated_sharpe": 0.03,
+        "pbo": 0.8
+      },
+      "note": "Running on paper (OANDA practice). The M5d rerun gave WF 0.40 / DSR 0.49, still short of credible.",
+      "pr": 16,
+      "report": "reports/trend_H4.html"
+    },
+    {
+      "id": "macro-filters",
+      "name": "Macro/event filters on Donchian",
+      "status": "weak",
+      "source": "Own idea",
+      "added": "2026-12-02",
+      "tested": "2026-12-02",
+      "data": "7 majors H4 + rates, DXY, COT, events",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.66,
+        "deflated_sharpe": 0.1
+      },
+      "note": "Best combo (all four filters) WF 0.66 but DSR 0.10 once filter choice is counted. Only the carry filter helped consistently.",
+      "pr": 18,
+      "report": "reports/macro_filters.html"
+    },
+    {
+      "id": "ledges",
+      "name": "Volume-profile ledges (LVN, TPO, SMT)",
+      "status": "no_edge",
+      "source": "TikTok",
+      "added": "2026-12-03",
+      "tested": "2026-12-03",
+      "data": "ES/NQ 1-min, 3 months",
+      "why": "",
+      "rank": null,
+      "metrics": {},
+      "note": "No better than random levels or random direction.",
+      "pr": 22,
+      "report": "reports/ledge_model.html"
+    },
+    {
+      "id": "donchian-28",
+      "name": "Donchian trend on 28 instruments",
+      "status": "no_edge",
+      "source": "Classic trend following",
+      "added": "2026-12-03",
+      "tested": "2026-12-03",
+      "data": "28 FX, gold and index CFDs H4",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.3,
+        "deflated_sharpe": 0.02
+      },
+      "note": "Pooled universe+filter+setting choice: WF 0.30 but DSR 0.02. The 21 new instruments lost money; don't widen.",
+      "pr": 25,
+      "report": "reports/universe_trend.html"
+    },
+    {
+      "id": "ifvg",
+      "name": "Inverse fair value gap (IFVG)",
+      "status": "no_edge",
+      "source": "TikTok / ICT",
+      "added": "2026-12-03",
+      "tested": "2026-12-03",
+      "data": "7 majors H1 10y; holdouts crosses+gold H1, majors H4, index CFDs H4, EUR/USD M15/M5",
+      "why": "",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -1.05,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.0
+      },
+      "note": "Beats coin-flip direction (+0.03R at mid) but spreads cost 0.1-0.3R a trade. Majors H4 about break-even.",
+      "pr": 26,
+      "report": "reports/ifvg.html"
+    },
+    {
+      "id": "orb-5m",
+      "name": "5-min opening range breakout, NQ/ES",
+      "status": "testing",
+      "source": "Zarattini & Aziz (2023)",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "OANDA 5-min index CFDs (Nasdaq, S&P, Dow, DAX), 8y",
+      "why": "Published evidence on QQQ; futures costs are a fraction of a tick",
+      "rank": 1,
+      "metrics": {},
+      "note": "Downloading 8 years of 5-min candles; rules and baselines built",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "hvn-failed-break",
+      "name": "HVN + failed break (Orderflow Sniper, free part)",
+      "status": "queued",
+      "source": "TikTok (Praise, 3 Dec)",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "Free 1-min ES/NQ",
+      "why": "Tests whether the level matters before paying for order-flow data",
+      "rank": 2,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "hvn-absorption",
+      "name": "HVN + absorption + resting limit wall",
+      "status": "blocked",
+      "source": "TikTok (Praise, 3 Dec)",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "Paid Databento trades + MBP-10 book",
+      "why": "Full version of the HVN idea; only worth paying for if the free part shows something",
+      "rank": 3,
+      "metrics": {},
+      "note": "Waiting on the free HVN test",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "index-mean-reversion",
+      "name": "Index short-term mean reversion (IBS / RSI(2))",
+      "status": "queued",
+      "source": "Connors; Pagonidis (2014)",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "OANDA index CFD daily",
+      "why": "Long record on US indices",
+      "rank": 4,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "turn-of-month",
+      "name": "Turn-of-month and overnight drift in indices",
+      "status": "queued",
+      "source": "Lakonishok & Smidt (1988); McConnell & Xu (2008)",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "OANDA index CFD H1/D",
+      "why": "Documented seasonal effects",
+      "rank": 5,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "vol-managed-index",
+      "name": "Volatility-managed index exposure",
+      "status": "queued",
+      "source": "Moreira & Muir (2017)",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "OANDA index CFD + gold daily",
+      "why": "Our gold result points the same way",
+      "rank": 6,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "multi-asset-trend",
+      "name": "Multi-asset trend (indices, metals, oil, bonds)",
+      "status": "queued",
+      "source": "Hurst, Ooi & Pedersen",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "OANDA CFDs daily",
+      "why": "Trend works better across asset classes than inside FX",
+      "rank": 7,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "footprint-absorption",
+      "name": "Absorption / exhaustion on ES/NQ footprint",
+      "status": "blocked",
+      "source": "Praise's order-flow question",
+      "added": "2026-12-03",
+      "tested": null,
+      "data": "Paid Databento trades",
+      "why": "Only if the ORB / HVN tests point to futures intraday",
+      "rank": 8,
+      "metrics": {},
+      "note": "Waiting on ORB / HVN results",
+      "pr": null,
+      "report": null
+    }
+  ],
+  "activity": [
+    {
+      "ts": "2026-12-02T12:00:00Z",
+      "id": "eurusd-hybrid",
+      "text": "Queued: EUR/USD 15m regime hybrid (live bot)"
+    },
+    {
+      "ts": "2026-12-02T12:00:30Z",
+      "id": "eurusd-hybrid",
+      "text": "Result: no edge (WF Sharpe -3.39)"
+    },
+    {
+      "ts": "2026-12-02T12:10:00Z",
+      "id": "hourly-range-reversion",
+      "text": "Queued: Hourly range reversion"
+    },
+    {
+      "ts": "2026-12-02T12:10:30Z",
+      "id": "hourly-range-reversion",
+      "text": "Result: no edge (WF Sharpe -0.73)"
+    },
+    {
+      "ts": "2026-12-02T12:20:00Z",
+      "id": "xs-momentum-fx",
+      "text": "Queued: Cross-sectional momentum (FX)"
+    },
+    {
+      "ts": "2026-12-02T12:20:30Z",
+      "id": "xs-momentum-fx",
+      "text": "Result: no edge (WF Sharpe -0.47)"
+    },
+    {
+      "ts": "2026-12-02T12:30:00Z",
+      "id": "ts-momentum-fx",
+      "text": "Queued: Time-series momentum (FX)"
+    },
+    {
+      "ts": "2026-12-02T12:30:30Z",
+      "id": "ts-momentum-fx",
+      "text": "Result: no edge (WF Sharpe -0.41)"
+    },
+    {
+      "ts": "2026-12-02T12:40:00Z",
+      "id": "carry",
+      "text": "Queued: Carry (rate differential)"
+    },
+    {
+      "ts": "2026-12-02T12:40:30Z",
+      "id": "carry",
+      "text": "Result: no edge (WF Sharpe -0.27)"
+    },
+    {
+      "ts": "2026-12-02T15:00:00Z",
+      "id": "donchian-7",
+      "text": "Queued: Donchian trend, 7 majors"
+    },
+    {
+      "ts": "2026-12-02T15:00:30Z",
+      "id": "donchian-7",
+      "text": "Result: weak (WF Sharpe +0.19, DSR 0.03, PBO 0.80)"
+    },
+    {
+      "ts": "2026-12-02T21:00:00Z",
+      "id": "gold-trend-filter",
+      "text": "Queued: Gold trend filter vs vol-targeted hold"
+    },
+    {
+      "ts": "2026-12-02T21:00:30Z",
+      "id": "gold-trend-filter",
+      "text": "Result: weak (WF Sharpe +0.29)"
+    },
+    {
+      "ts": "2026-12-02T22:30:00Z",
+      "id": "macro-filters",
+      "text": "Queued: Macro/event filters on Donchian"
+    },
+    {
+      "ts": "2026-12-02T22:30:30Z",
+      "id": "macro-filters",
+      "text": "Result: weak (WF Sharpe +0.66, DSR 0.10)"
+    },
+    {
+      "ts": "2026-12-03T22:00:00Z",
+      "id": "ledges",
+      "text": "Queued: Volume-profile ledges (LVN, TPO, SMT)"
+    },
+    {
+      "ts": "2026-12-03T22:00:30Z",
+      "id": "ledges",
+      "text": "Result: no edge"
+    },
+    {
+      "ts": "2026-12-03T22:40:00Z",
+      "id": "donchian-28",
+      "text": "Queued: Donchian trend on 28 instruments"
+    },
+    {
+      "ts": "2026-12-03T22:40:30Z",
+      "id": "donchian-28",
+      "text": "Result: no edge (WF Sharpe +0.30, DSR 0.02)"
+    },
+    {
+      "ts": "2026-12-03T23:00:00Z",
+      "id": "ifvg",
+      "text": "Queued: Inverse fair value gap (IFVG)"
+    },
+    {
+      "ts": "2026-12-03T23:00:30Z",
+      "id": "ifvg",
+      "text": "Result: no edge (WF Sharpe -1.05, DSR 0.00, PBO 0.00)"
+    },
+    {
+      "ts": "2026-12-03T23:05:01Z",
+      "id": "orb-5m",
+      "text": "Queued: 5-min opening range breakout, NQ/ES"
+    },
+    {
+      "ts": "2026-12-03T23:05:02Z",
+      "id": "hvn-failed-break",
+      "text": "Queued: HVN + failed break (Orderflow Sniper, free part)"
+    },
+    {
+      "ts": "2026-12-03T23:05:03Z",
+      "id": "hvn-absorption",
+      "text": "Added as blocked: HVN + absorption + resting limit wall"
+    },
+    {
+      "ts": "2026-12-03T23:05:04Z",
+      "id": "index-mean-reversion",
+      "text": "Queued: Index short-term mean reversion (IBS / RSI(2))"
+    },
+    {
+      "ts": "2026-12-03T23:05:05Z",
+      "id": "turn-of-month",
+      "text": "Queued: Turn-of-month and overnight drift in indices"
+    },
+    {
+      "ts": "2026-12-03T23:05:06Z",
+      "id": "vol-managed-index",
+      "text": "Queued: Volatility-managed index exposure"
+    },
+    {
+      "ts": "2026-12-03T23:05:07Z",
+      "id": "multi-asset-trend",
+      "text": "Queued: Multi-asset trend (indices, metals, oil, bonds)"
+    },
+    {
+      "ts": "2026-12-03T23:05:08Z",
+      "id": "footprint-absorption",
+      "text": "Added as blocked: Absorption / exhaustion on ES/NQ footprint"
+    },
+    {
+      "ts": "2026-12-04T07:02:00Z",
+      "id": "orb-5m",
+      "text": "Started testing: Downloading 8 years of 5-min candles; rules and baselines built"
+    }
+  ]
+}
