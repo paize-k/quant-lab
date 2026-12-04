@@ -196,17 +196,23 @@
     {
       "id": "orb-5m",
       "name": "5-min opening range breakout, NQ/ES",
-      "status": "testing",
+      "status": "weak",
       "source": "Zarattini & Aziz (2023)",
       "added": "2026-12-03",
-      "tested": null,
+      "tested": "2026-12-04",
       "data": "OANDA 5-min index CFDs (Nasdaq, S&P, Dow, DAX), 8y",
       "why": "Published evidence on QQQ; futures costs are a fraction of a tick",
-      "rank": 1,
-      "metrics": {},
-      "note": "Downloading 8 years of 5-min candles; rules and baselines built",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.83,
+        "deflated_sharpe": 0.52,
+        "pbo": 0.45,
+        "trades_per_week": 9.7,
+        "net_return_pct_yr": 56.1
+      },
+      "note": "Promising on Nasdaq+S&P (beats coin flips and always-long) but flat on unseen Dow and DAX; WF return comes from high-turnover settings (64% DD). Paper forward test only, with Praise's OK.",
+      "pr": 28,
+      "report": "reports/orb.html"
     },
     {
       "id": "hvn-failed-break",
@@ -509,6 +515,11 @@
       "ts": "2026-12-04T07:19:48Z",
       "id": "otex-gex",
       "text": "Queued: OTE + GEX call/put walls (OTEX)"
+    },
+    {
+      "ts": "2026-12-04T07:45:13Z",
+      "id": "orb-5m",
+      "text": "Result: weak (WF Sharpe +0.83, DSR 0.52, PBO 0.45)"
     }
   ]
 }
