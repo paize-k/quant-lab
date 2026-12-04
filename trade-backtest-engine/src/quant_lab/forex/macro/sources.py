@@ -37,7 +37,7 @@ MONTHS = {m: i for i, m in enumerate(
 # CFTC contract market codes (CME currency futures, quoted as USD per unit of the currency)
 COT_CODES: Dict[str, str] = {
     "EUR": "099741", "JPY": "097741", "GBP": "096742",
-    "CHF": "092741", "CAD": "090741", "AUD": "232741",
+    "CHF": "092741", "CAD": "090741", "AUD": "232741", "NZD": "112741",
 }
 TFF_DATASET = "https://publicreporting.cftc.gov/resource/gpe5-46if.json"
 
@@ -133,7 +133,7 @@ def fomc_decision_dates(first_year: int) -> List[date]:
 
 
 # ------------------------------------------------------------------- BIS ----
-BIS_AREAS = ("US", "XM", "GB", "JP", "CH", "CA", "AU")
+BIS_AREAS = ("US", "XM", "GB", "JP", "CH", "CA", "AU", "NZ")
 
 
 def parse_bis_policy_csv(text: str) -> pd.DataFrame:

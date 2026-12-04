@@ -147,13 +147,20 @@ class ForexPairSpec:
 _MAJORS = ("EUR_USD", "GBP_USD", "AUD_USD", "USD_JPY", "USD_CHF", "USD_CAD", "EUR_JPY")
 # Crosses that tend to range (neighbouring economies), used for mean-reversion research.
 _CROSSES = ("EUR_GBP", "AUD_NZD", "EUR_CHF", "AUD_CAD")
+# The rest of the liquid G10 pairs (added for the wider trend universe, 2026-12-03).
+_MORE_FX = ("NZD_USD", "GBP_JPY", "AUD_JPY", "CAD_JPY", "CHF_JPY", "NZD_JPY", "GBP_CHF",
+            "EUR_AUD", "GBP_AUD", "EUR_CAD", "GBP_CAD", "EUR_NZD")
+# Index CFDs, OANDA names: units are index points x 1 unit, a "pip" is 1 point
+# (pipLocation 0), prices have 1 decimal. Not available to every account
+# region (US OANDA accounts have no CFDs).
+INDICES = ("SPX500_USD", "NAS100_USD", "US30_USD", "DE30_EUR", "DE40_EUR")
 
 # Market-convention specs only. Costs come from a ForexCostProfile.
 PAIRS: Dict[str, ForexPairSpec] = {}
 # Spot gold, quoted in USD per troy ounce; OANDA units are ounces and a
 # "pip" is $0.01 (pipLocation -2, 3 decimals).
 _METALS = ("XAU_USD",)
-for _sym in _MAJORS + _CROSSES + _METALS:
+for _sym in _MAJORS + _CROSSES + _MORE_FX + _METALS:
     _base, _quote = _sym.split("_")
     _jpy = _quote == "JPY"
     PAIRS[_sym] = ForexPairSpec(
@@ -161,6 +168,14 @@ for _sym in _MAJORS + _CROSSES + _METALS:
         pip_size=0.01 if (_jpy or _base == "XAU") else 0.0001,
         price_precision=3 if (_jpy or _base == "XAU") else 5,
     )
+for _sym in INDICES:
+    _base, _quote = _sym.split("_")
+    PAIRS[_sym] = ForexPairSpec(symbol=_sym, base=_base, quote=_quote, pip_size=1.0, price_precision=1)
+
+
+def is_index(symbol: str) -> bool:
+    """True for an index CFD (its "base" is an index, not a currency)."""
+    return symbol.upper().replace("/", "_") in INDICES
 
 
 def get_pair(symbol: str, profile: Optional["ForexCostProfile"] = PAPER_DEFAULT) -> ForexPairSpec:
