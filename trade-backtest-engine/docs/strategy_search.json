@@ -421,6 +421,21 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "pairs-trading",
+      "name": "Pairs trading / stat arb on related CFDs",
+      "status": "queued",
+      "source": "Praise's TikTok (@julias.algos, 4 Dec); Gatev, Goetzmann & Rouwenhorst 2006",
+      "added": "2026-12-04",
+      "tested": null,
+      "data": "OANDA daily/H4 CFDs: index pairs (SPX500/US30, NAS100/SPX500, DE30/EU50), FX crosses (AUD/NZD, EUR/CHF vs EUR/USD), XAU/XAG",
+      "why": "Published, market-neutral edge (~11%/yr on US stocks 1962-2002, much smaller since). Few liquid pairs on OANDA, and two-leg spreads double the costs, so the test is whether anything survives costs and the post-2002 decay.",
+      "rank": 8,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -633,6 +648,11 @@
       "ts": "2026-12-04T12:14:04Z",
       "id": "sentiment-tilt-indices",
       "text": "Queued: News-sentiment tilt on index/commodity CFDs (HARLF-style)"
+    },
+    {
+      "ts": "2026-12-04T12:19:16Z",
+      "id": "pairs-trading",
+      "text": "Queued: Pairs trading / stat arb on related CFDs"
     }
   ]
 }
