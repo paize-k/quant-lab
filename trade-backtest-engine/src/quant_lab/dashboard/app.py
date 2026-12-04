@@ -29,6 +29,7 @@ import streamlit as st
 
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard import theme as T
+from quant_lab.research import lab_progress as LP
 from quant_lab.research import search_log as SL
 from quant_lab.dashboard.processes import (
     FOREX_DBS, FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_DBS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
@@ -629,7 +630,34 @@ def sharpe_chart(df: pd.DataFrame):
     return T.chart_config(layered, P)
 
 
-def idea_row(s: dict) -> str:
+def _dur(sec: float) -> str:
+    sec = int(max(sec, 0))
+    return f"{sec // 3600}h {sec % 3600 // 60:02d}m" if sec >= 3600 else f"{sec // 60}m {sec % 60:02d}s" if sec >= 60 else f"{sec}s"
+
+
+def progress_bar(s: dict, prog: dict | None) -> str:
+    """Progress of the backtest for an idea marked testing, from the lab's
+    progress file (``~/.quant_lab/lab_progress.json``) on this computer."""
+    if not prog or prog.get("idea") != s["id"]:
+        return ('<div class="ql-meta" style="margin-top:4px">no backtest running on this computer '
+                '(it may be running elsewhere or not started yet)</div>')
+    pct = prog["pct"] * 100
+    if prog.get("state") == "done":
+        tail = "finished, results arrive with the next PR"
+    elif prog.get("state") == "failed":
+        tail = "stopped with an error"
+    elif prog["stale"]:
+        tail = f"no update for {_dur(prog['silent_s'])}: probably stopped"
+    else:
+        eta = f" · about {_dur(prog['eta_s'])} left" if prog.get("eta_s") is not None else ""
+        tail = f"{escape(prog.get('stage') or '')}{eta}"
+    return (f'<div class="ql-bar" role="progressbar" aria-valuenow="{pct:.0f}" aria-valuemin="0" aria-valuemax="100">'
+            f'<span style="width:{pct:.1f}%"></span></div>'
+            f'<div class="ql-meta" style="margin-top:3px">{prog["done"]} of {prog["total"]} backtest runs '
+            f'({pct:.0f}%) · {tail}</div>')
+
+
+def idea_row(s: dict, prog: dict | None = None) -> str:
     live = T.dot(P["primary"]).replace("ql-dot", "ql-dot ql-live") if s["status"] == SL.TESTING else ""
     rank = f'<span class="ql-meta">#{s["rank"]}</span> ' if s.get("rank") else ""
     sub = " · ".join(escape(x) for x in (s.get("source"), s.get("data")) if x)
@@ -637,7 +665,8 @@ def idea_row(s: dict) -> str:
     return (f'<div class="ql-idea"><div class="ql-row"><span>{live}{rank}<b>{escape(s["name"])}</b></span>'
             f'{search_badge(s["status"])}</div>'
             + (f'<div class="ql-meta" style="margin-top:2px">{sub}</div>' if sub else "")
-            + (f'<div class="ql-note" style="margin-top:2px">{escape(why)}</div>' if why else "") + "</div>")
+            + (f'<div class="ql-note" style="margin-top:2px">{escape(why)}</div>' if why else "")
+            + (progress_bar(s, prog) if s["status"] == SL.TESTING else "") + "</div>")
 
 
 def paper_row(s: dict) -> str:
@@ -706,7 +735,11 @@ def strategy_search() -> None:
                         "ql-up" if good else "", hero=True))
         k[1].html(T.kpi("Ideas tested", f"{len(tested)}", f"{c[SL.NO_EDGE]} no edge · {c[SL.WEAK]} weak"))
         k[2].html(T.kpi("Promising", f"{c[SL.PROMISING]}", "worth a closer look, not yet trusted"))
-        k[3].html(T.kpi("Now testing", f"{len(testing)}", testing[0]["name"] if testing else "nothing running"))
+        run = LP.read()
+        live = run if run and run.get("state") == "running" and not run["stale"] else None
+        k[3].html(T.kpi("Now testing", f"{run['pct'] * 100:.0f}%" if live else f"{len(testing)}",
+                        (testing[0]["name"] if testing else "nothing running")
+                        + (f" · {live['done']}/{live['total']} runs" if live else "")))
         k[4].html(T.kpi("In the queue", f"{c[SL.QUEUED]}", f"+ {c[SL.BLOCKED]} blocked"))
         steps = [(SL.QUEUED, c[SL.QUEUED]), (SL.TESTING, c[SL.TESTING]), (SL.BLOCKED, c[SL.BLOCKED])]
         verdicts = [(s, c[s]) for s in SL.VERDICTS]
@@ -740,7 +773,8 @@ def strategy_search() -> None:
         if not queue:
             st.caption("The queue is empty. Send the strategy thread an idea.")
         else:
-            html("".join(idea_row(s) for s in queue))
+            prog = LP.read()
+            html("".join(idea_row(s, prog) for s in queue))
 
     st.write("")
     a, b = st.columns([8, 4], gap="medium")

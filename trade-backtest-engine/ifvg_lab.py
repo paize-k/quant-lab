@@ -165,30 +165,51 @@ def run_one(strat: IFVG, bars, inst: str) -> Run:
     return Run(daily, len(res.trades), r_net, r_mid, costs / EQ0 * 100, years)
 
 
+_BARS: Dict[Tuple[str, str, str], list] = {}     # per worker process: candles are parsed once
+
+
 def job(args) -> Tuple[str, str, Dict[str, Run], float]:
     inst, gran, data_dir, settings, cls, fixed = args
     t0 = _time.time()
-    bars = _bars(load_candles(inst, gran, Path(data_dir)), inst)
+    key = (inst, gran, data_dir)
+    if key not in _BARS:
+        _BARS.clear()                           # keep at most one instrument in memory
+        _BARS[key] = _bars(load_candles(inst, gran, Path(data_dir)), inst)
+    bars = _BARS[key]
     out = {lab: run_one(cls(**fixed, **params), bars, inst) for lab, params in settings}
     return inst, gran, out, _time.time() - t0
 
 
+CHUNK = 4   # settings per job, so the progress bar moves in small steps
+
+
 def run_universe(u: Universe, settings: List[Tuple[str, dict]], data_dir: Path, pool,
-                 cls=IFVG, per_inst: Optional[Dict[str, dict]] = None) -> None:
+                 cls=IFVG, per_inst: Optional[Dict[str, dict]] = None, progress=None) -> None:
     """Run every setting on every instrument of ``u`` that has data.
     ``per_inst`` adds fixed parameters for some instruments (e.g. a DAX
-    session time zone)."""
+    session time zone). ``progress`` (a ``LabProgress``) is advanced as runs
+    finish; runs skipped for missing data count as done."""
     have = []
     for inst in u.insts:
         if (data_dir / f"{inst}_{u.gran}.csv").exists():
             have.append(inst)
         else:
             u.missing.append(inst)
-    for inst, gran, out, secs in pool.imap_unordered(job, [(i, u.gran, str(data_dir), settings, cls, (per_inst or {}).get(i, {}))
-                                                              for i in have]):
-        print(f"  {u.name}: {inst} {len(out)} runs ({secs:.0f}s)", file=sys.stderr)
+    if progress is not None:
+        progress.set_stage(u.name)
+        if len(have) < len(u.insts):
+            progress.advance((len(u.insts) - len(have)) * len(settings))
+    chunks = [settings[k:k + CHUNK] for k in range(0, len(settings), CHUNK)]
+    jobs = [(i, u.gran, str(data_dir), c, cls, (per_inst or {}).get(i, {})) for i in have for c in chunks]
+    secs_by: Dict[str, float] = {}
+    for inst, gran, out, secs in pool.imap_unordered(job, jobs):
+        secs_by[inst] = secs_by.get(inst, 0.0) + secs
         for lab, run in out.items():
             u.runs.setdefault(lab, {})[inst] = run
+        if progress is not None:
+            progress.advance(len(out))
+    for inst in have:
+        print(f"  {u.name}: {inst} {len(settings)} runs ({secs_by.get(inst, 0):.0f}s cpu)", file=sys.stderr)
 
 
 def grid_settings() -> List[Tuple[str, dict]]:

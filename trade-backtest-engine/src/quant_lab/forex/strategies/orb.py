@@ -26,6 +26,12 @@ is in effect held to the close). Exit at the bar that closes at
 ``close_time``, and any position still open on a new session date is closed.
 One trade a day.
 
+Trend filter (``ema``, 0 = off): an EMA of 5-minute closes, updated on every
+bar including pre-market. A long needs the signal bar to close above it, a
+short below it (the "first candle closes above the 12 EMA" rule from the
+quantlabs TikTok). Mode ``"ema"`` takes the direction from the EMA alone: long
+if the opening range closes above the EMA, short if below.
+
 ``flip`` / ``seed``: as in the IFVG strategy, mirror the direction with that
 probability, for coin-flip baselines.
 """
@@ -36,7 +42,7 @@ import random
 from datetime import date, datetime, time, timedelta
 from typing import Optional
 
-from quant_lab.core.indicators import Wilder
+from quant_lab.core.indicators import EMA, Wilder
 from quant_lab.core.strategy import BaseStrategy, StrategyState
 from quant_lab.core.types import Bar, Side, Signal, SignalAction
 
@@ -53,13 +59,15 @@ class OpeningRangeBreakout(BaseStrategy):
     default_params = {
         "tz": "America/New_York", "open_time": "09:30", "close_time": "16:00", "entry_cutoff": "12:00",
         "or_minutes": 5, "mode": "candle", "stop": "range", "atr_frac": 0.1, "min_stop_atr": 0.02,
-        "rr": 10.0, "atr_period": 14, "flip": 0.0, "seed": 0,
+        "rr": 10.0, "atr_period": 14, "ema": 0, "flip": 0.0, "seed": 0,
     }
 
     def validate_params(self) -> None:
         p = self.params
-        if p["mode"] not in ("candle", "breakout", "long"):
-            raise ValueError("mode must be candle, breakout or long")
+        if p["mode"] not in ("candle", "breakout", "long", "ema"):
+            raise ValueError("mode must be candle, breakout, long or ema")
+        if p["ema"] < 0 or (p["mode"] == "ema" and not p["ema"]):
+            raise ValueError("ema must be >= 0, and > 0 in ema mode")
         if p["stop"] not in ("range", "atr"):
             raise ValueError("stop must be range or atr")
         if p["or_minutes"] <= 0 or p["rr"] <= 0 or p["atr_frac"] <= 0:
@@ -83,6 +91,8 @@ class OpeningRangeBreakout(BaseStrategy):
         p = self.params
         self.atr = Wilder(p["atr_period"])
         self.atr_value: Optional[float] = None
+        self.ema = EMA(p["ema"]) if p["ema"] else None
+        self.ema_value: Optional[float] = None
         self.rng = random.Random(p["seed"])
         self.day: Optional[date] = None
         self.sess_hi = self.sess_lo = self.sess_close = self.prev_close = None
@@ -112,6 +122,9 @@ class OpeningRangeBreakout(BaseStrategy):
     def on_bar(self, bar: Bar, state: StrategyState) -> Signal:
         p = self.params
         loc = self._local(bar.ts)
+        if self.ema is not None:
+            v = self.ema.update(bar.close)
+            self.ema_value = v if self.ema.ready else None
         if loc.date() != self.day:
             self._roll_day(loc.date())
             if state.position.side is not Side.FLAT:
@@ -145,7 +158,12 @@ class OpeningRangeBreakout(BaseStrategy):
             self.or_done = True
             if p["mode"] == "breakout":
                 return Signal.hold()
-            side = +1 if p["mode"] == "long" else (1 if self.or_close > self.or_open else -1 if self.or_close < self.or_open else 0)
+            if p["mode"] == "long":
+                side = +1
+            elif p["mode"] == "ema":
+                side = 0 if self.ema_value is None else (1 if bar.close > self.ema_value else -1 if bar.close < self.ema_value else 0)
+            else:
+                side = 1 if self.or_close > self.or_open else -1 if self.or_close < self.or_open else 0
             return self._enter(side, bar)
         if not self.or_done or self.or_hi is None:
             return Signal.hold()                                        # missed the open (data gap)
@@ -164,6 +182,9 @@ class OpeningRangeBreakout(BaseStrategy):
         p = self.params
         if side == 0 or self.atr_value is None:
             return Signal.hold()
+        if self.ema is not None:                                        # trend filter on the signal bar
+            if self.ema_value is None or (side > 0 and bar.close <= self.ema_value) or (side < 0 and bar.close >= self.ema_value):
+                return Signal.hold()
         if p["flip"] and self.rng.random() < p["flip"]:
             side = -side
         ref = bar.close
