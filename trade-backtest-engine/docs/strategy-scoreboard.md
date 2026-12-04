@@ -21,7 +21,7 @@ Credible ideas are candidates.
 
 | Date | Strategy | Source | Data | WF Sharpe | Grade | Note | PR / report |
 |---|---|---|---|---|---|---|---|
-| 2026-12-04 | Opening range breakout (ORB), 24 settings | Zarattini & Aziz 2023 | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 0.83 | Weak | Promising on discovery (DSR 0.52, PBO 0.45; beats coin flips and always-long), but flat on the Dow and DAX it never saw. Candidate for a paper forward test only. | this PR, `reports/orb.html`, `docs/theory/strategy-orb.md` |
+| 2026-12-04 | Opening range breakout (ORB), 24 settings | Zarattini & Aziz 2023 | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 0.83 | Weak | Promising on discovery (DSR 0.52, PBO 0.45; beats coin flips and always-long), but flat on the Dow and DAX it never saw. Candidate for a paper forward test only. **Paper bot running since 4 Dec 2026** (frozen `or15 breakout range rr2`, NAS100 + SPX500, OANDA practice; PR #29, `docs/theory/orb-paper-bot.md`). | this PR, `reports/orb.html`, `docs/theory/strategy-orb.md` |
 | 2026-12-03 | Inverse fair value gap (IFVG), 48 settings | TikTok / ICT | 7 majors H1 10y; holdout crosses+gold H1, majors H4, index CFDs H4, EUR/USD M15/M5 | −1.05 | No edge | Beats coin-flip direction (+0.03R at mid) but spread costs 0.1-0.3R a trade. Majors H4 ≈ break-even. | `reports/ifvg.html`, `docs/theory/strategy-ifvg.md` |
 | 2026-12-03 | Donchian trend on 28 instruments | Classic trend following | 28 FX/gold/index H4 | — | No edge | Adding pairs lost money; the 7-major result is likely luck. | PR #25 |
 | 2026-12-03 | Volume-profile ledges (LVN, TPO, SMT) | TikTok | ES/NQ 1-min, 3 months | — | No edge | No better than random levels or random direction. | PR #22 |

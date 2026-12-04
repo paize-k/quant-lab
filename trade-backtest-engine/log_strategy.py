@@ -9,6 +9,9 @@ Strategy search tab draws this file).
     python log_strategy.py block hvn-absorption --note "needs paid Databento data"
     python log_strategy.py result orb-5m --wf-sharpe 0.21 --dsr 0.12 --pbo 0.55 \\
         --trades-week 4.5 --net-return 1.8 --pr 27 --report reports/orb.html --note "..."
+    python log_strategy.py paper orb-5m --setting "or15 breakout range rr2" \
+        --instruments NAS100_USD,SPX500_USD --bot "run_forex_bot.py --strategy orb" --pr 29
+    python log_strategy.py paper-stop orb-5m --note "3 months done, see report"
     python log_strategy.py check
 
 `result` grades automatically with the strategy_lab thresholds unless you
@@ -59,6 +62,16 @@ def main(argv=None) -> int:
     r.add_argument("--pr", type=int)
     r.add_argument("--report")
     r.add_argument("--data")
+    pp = sub.add_parser("paper", help="start a paper forward test of a tested idea")
+    pp.add_argument("id")
+    pp.add_argument("--setting", required=True, help="the frozen setting the bot trades")
+    pp.add_argument("--instruments", required=True)
+    pp.add_argument("--bot", default="", help="how the bot is started")
+    pp.add_argument("--pr", type=int)
+    pp.add_argument("--note", default="")
+    ps = sub.add_parser("paper-stop", help="end a paper forward test")
+    ps.add_argument("id")
+    ps.add_argument("--note", default="")
     a = ap.parse_args(argv)
 
     path = a.file or HERE / S.DEFAULT_PATH
@@ -73,12 +86,18 @@ def main(argv=None) -> int:
             for s in log.tested():
                 m = s.get("metrics") or {}
                 wf = "" if m.get("wf_sharpe") is None else f"WF {m['wf_sharpe']:+.2f}"
-                print(f"  {S.LABELS[s['status']]:<9} {s['tested']} {s['id']:<24} {wf}")
+                paper = s.get("paper") or {}
+                on = f"  paper since {paper['since']}" if paper and not paper.get("until") else ""
+                print(f"  {S.LABELS[s['status']]:<9} {s['tested']} {s['id']:<24} {wf}{on}")
             return 0
         if a.cmd == "queue":
             log.queue_idea(a.id, a.name, source=a.source, data=a.data, why=a.why, rank=a.rank, status=a.status)
         elif a.cmd in ("start", "block", "requeue"):
             log.set_status(a.id, a.status, a.note)
+        elif a.cmd == "paper":
+            log.start_paper(a.id, setting=a.setting, instruments=a.instruments, bot=a.bot, pr=a.pr, note=a.note)
+        elif a.cmd == "paper-stop":
+            log.stop_paper(a.id, a.note)
         elif a.cmd == "result":
             metrics = {"wf_sharpe": a.wf_sharpe, "deflated_sharpe": a.dsr, "pbo": a.pbo,
                        "trades_per_week": a.trades_week, "net_return_pct_yr": a.net_return}

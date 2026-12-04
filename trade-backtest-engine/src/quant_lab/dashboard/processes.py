@@ -37,7 +37,7 @@ LAUNCH = Path(__file__).with_name("launch.py")
 RUNS_FILE = "dashboard_runs.json"
 
 # Must match STRATEGIES in run_forex_bot.py / run_futures_bot.py (a test checks).
-FOREX_STRATEGIES = ("asian", "breakout", "donchian", "hybrid", "pullback")
+FOREX_STRATEGIES = ("asian", "breakout", "donchian", "hybrid", "orb", "pullback")
 FUTURES_STRATEGIES = ("hybrid", "orb", "trend", "vwap")
 FOREX_BROKERS = ("paper", "oanda")
 FUTURES_BROKERS = ("paper", "ib", "rithmic")
@@ -48,21 +48,28 @@ GRANULARITIES = ("M1", "M5", "M15", "M30", "H1", "H4", "D")
 # with a broker, so its results and its bot state can't mix with real ones.
 FOREX_DBS = {("oanda", "oanda"): "forex_state.db", ("paper", "oanda"): "forex_paper.db",
              ("paper", "synthetic"): "forex_synthetic.db"}
-# The Donchian trend bot's basket (run_forex_bot.py docstring) and bar size.
+# The Donchian trend bot's basket (run_forex_bot.py docstring) and bar size,
+# and the ORB paper bot's two index CFDs. Must match run_forex_bot.py (tested).
 DONCHIAN_PAIRS = "EUR_USD,GBP_USD,AUD_USD,USD_JPY,USD_CHF,USD_CAD,EUR_JPY"
-STRATEGY_GRANULARITY = {"donchian": "H4"}
+ORB_PAIRS = "NAS100_USD,SPX500_USD"
+STRATEGY_PAIRS = {"donchian": DONCHIAN_PAIRS, "orb": ORB_PAIRS}
+STRATEGY_GRANULARITY = {"donchian": "H4", "orb": "M5"}
+OWN_DB = ("donchian", "orb")
 
 
 def forex_default_db(strategy: str, broker: str, data: str) -> str:
     """State file for a forex run; must match default_db() in run_forex_bot.py.
-    Donchian keeps its own files (forex_donchian.db on practice) so it never
-    shares a database with the hybrid bot."""
+    Donchian and ORB keep their own files (forex_donchian.db, forex_orb.db on
+    practice) so they never share a database with the hybrid bot."""
     mode_db = FOREX_DBS[("oanda", "oanda") if broker == "oanda" else (broker, data)]
-    if strategy != "donchian":
+    if strategy not in OWN_DB:
         return mode_db
-    return "forex_donchian.db" if mode_db == "forex_state.db" else mode_db.replace("forex_", "forex_donchian_", 1)
+    if mode_db == "forex_state.db":
+        return f"forex_{strategy}.db"
+    return mode_db.replace("forex_", f"forex_{strategy}_", 1)
 FUTURES_DBS = {"paper": "futures_paper.db", "ib": "futures_state.db", "rithmic": "futures_state.db"}
-_PAIR = re.compile(r"^[A-Z]{3}_[A-Z]{3}$")
+# EUR_USD, or an index CFD such as NAS100_USD / DE30_EUR
+_PAIR = re.compile(r"^(?:[A-Z]{3}|[A-Z]{2,4}[0-9]{2,3})_[A-Z]{3}$")
 
 
 class CommandError(ValueError):
@@ -94,7 +101,7 @@ def _parse_pairs(pairs: str) -> List[str]:
         raise CommandError("enter at least one pair, e.g. EUR_USD")
     bad = [p for p in out if not _PAIR.match(p)]
     if bad:
-        raise CommandError(f"pairs look like EUR_USD; not valid: {', '.join(bad)}")
+        raise CommandError(f"pairs look like EUR_USD (or NAS100_USD); not valid: {', '.join(bad)}")
     return list(dict.fromkeys(out))
 
 
@@ -121,8 +128,8 @@ def forex_command(pairs: str = "EUR_USD", strategy: str = "hybrid", broker: str 
     _check(granularity, GRANULARITIES, "granularity")
     if broker == "oanda":
         data = "oanda"                    # a real account always trades live prices
-    if strategy == "donchian":            # its own candles unless chosen otherwise
-        granularity = "H4" if granularity == "M15" else granularity
+    if strategy in STRATEGY_GRANULARITY:   # its own candles unless chosen otherwise
+        granularity = STRATEGY_GRANULARITY[strategy] if granularity == "M15" else granularity
     db = db or forex_default_db(strategy, broker, data)
     args = ["--pairs", ",".join(syms), "--strategy", strategy, "--broker", broker, "--data", data,
             "--granularity", granularity, "--db", _db_name(db)]

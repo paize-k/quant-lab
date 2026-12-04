@@ -30,10 +30,21 @@ Before each entry it checks the carry, dollar-index, COT and news filters
 (choose with --macro, e.g. --macro carry; --macro none turns them off).
 Every vetoed entry is logged as a ``macro_block`` event with its reason.
 
+Opening range breakout (ORB) paper forward test on the Nasdaq 100 and S&P 500
+CFDs: 5-minute candles, the frozen setting from orb_lab.py (15-minute opening
+range, close outside it after 09:30 New York, stop at the other side, 2R
+target, flat by 16:00). Its own database (forex_orb.db) and its own OANDA
+practice sub-account (OANDA_ORB_ACCOUNT_ID in .env):
+
+    python run_forex_bot.py --strategy orb --broker oanda
+
+(--pairs defaults to NAS100_USD,SPX500_USD for orb.) See
+docs/theory/orb-paper-bot.md.
+
 State is kept per mode so results never mix: forex_state.db (OANDA practice),
 forex_live.db (OANDA live), forex_paper.db (paper on live OANDA prices) and
 forex_synthetic.db (synthetic replays); donchian uses forex_donchian*.db
-instead. --db overrides it. Alerts go to the webhook URL in the
+instead, and orb forex_orb*.db. --db overrides it. Alerts go to the webhook URL in the
 environment variable named by --webhook-env (default QL_WEBHOOK_URL).
 
 Telegram trade alerts (to copy trades by hand): put TELEGRAM_BOT_TOKEN and
@@ -61,6 +72,7 @@ from quant_lab.forex.execution import build_forex_bot  # noqa: E402
 from quant_lab.forex.strategies import (  # noqa: E402
     AsianRangeReversion, DonchianTrend, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
 )
+from quant_lab.forex.strategies.orb import OpeningRangeBreakout  # noqa: E402
 
 # Where each mode keeps its state, and the tag written on its orders and trades.
 MODES = {  # (broker, data, live) -> (database, source)
@@ -71,26 +83,42 @@ MODES = {  # (broker, data, live) -> (database, source)
 }
 
 STRATEGIES = {"hybrid": ForexHybrid, "breakout": LondonNYBreakout, "pullback": MTFTrendPullback,
-              "asian": AsianRangeReversion, "donchian": DonchianTrend}
+              "asian": AsianRangeReversion, "donchian": DonchianTrend, "orb": OpeningRangeBreakout}
 # Settings per strategy when the bot runs it. Donchian: the setting walk-forward
-# picked last in macro_lab.py (55-bar 4H breakout, 3 ATR stop).
-BOT_PARAMS = {"donchian": {"entry_channel": 55, "atr_stop": 3.0, "signal_minutes": 240}}
-# Per-strategy defaults: (granularity, warm-up bars, macro filters, account id env var)
-DEFAULTS = {"donchian": ("H4", 600, "carry,dxy,cot,events", "OANDA_DONCHIAN_ACCOUNT_ID")}
+# picked last in macro_lab.py (55-bar 4H breakout, 3 ATR stop). ORB: the
+# setting walk-forward picked last in orb_lab.py ("or15 breakout range rr2"),
+# frozen on 4 Dec 2026 for the paper forward test. Don't re-tune it while the
+# test runs, or the forward test stops being out of sample.
+ORB_FROZEN = {"or_minutes": 15, "mode": "breakout", "stop": "range", "rr": 2.0}
+BOT_PARAMS = {"donchian": {"entry_channel": 55, "atr_stop": 3.0, "signal_minutes": 240},
+              "orb": ORB_FROZEN}
+# Per-strategy defaults: (granularity, warm-up bars, macro filters, account id env var).
+# ORB warm-up: 5000 five-minute candles (OANDA's maximum per request) is about
+# 17 trading days, enough for the 14-session ATR behind the minimum stop.
+DEFAULTS = {"donchian": ("H4", 600, "carry,dxy,cot,events", "OANDA_DONCHIAN_ACCOUNT_ID"),
+            "orb": ("M5", 5000, "none", "OANDA_ORB_ACCOUNT_ID")}
 FALLBACK = ("M15", 500, "none", "OANDA_ACCOUNT_ID")
+DEFAULT_PAIRS = {"orb": "NAS100_USD,SPX500_USD"}
+# ORB's session times are New York's (09:30-16:00), so only US index CFDs fit.
+# US30 is allowed but failed the backtest; the forward test is Nasdaq + S&P.
+ORB_INSTRUMENTS = ("NAS100_USD", "SPX500_USD", "US30_USD")
+OWN_DB = ("donchian", "orb")   # strategies with their own state files
 
 
 def default_db(strategy: str, mode_db: str) -> str:
-    """Donchian keeps its own files next to the hybrid bot's:
-    forex_donchian.db (practice), forex_donchian_paper.db, ..._live.db, ..._synthetic.db."""
-    if strategy != "donchian":
+    """Donchian and ORB keep their own files next to the hybrid bot's:
+    forex_donchian.db (practice), forex_donchian_paper.db, ..._live.db, ..._synthetic.db,
+    and the same for forex_orb*.db."""
+    if strategy not in OWN_DB:
         return mode_db
-    return "forex_donchian.db" if mode_db == "forex_state.db" else mode_db.replace("forex_", "forex_donchian_", 1)
+    if mode_db == "forex_state.db":
+        return f"forex_{strategy}.db"
+    return mode_db.replace("forex_", f"forex_{strategy}_", 1)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pairs", default="EUR_USD")
+    ap.add_argument("--pairs", default=None, help="default EUR_USD (NAS100_USD,SPX500_USD for orb)")
     ap.add_argument("--strategy", default="hybrid", choices=sorted(STRATEGIES))
     ap.add_argument("--broker", default="paper", choices=["paper", "oanda"])
     ap.add_argument("--data", default=None, choices=["synthetic", "oanda"],
@@ -121,8 +149,18 @@ def main(argv=None) -> int:
     a.warmup_bars = a.warmup_bars if a.warmup_bars is not None else warm0
     macro_names = [m.strip() for m in (a.macro or macro0).split(",") if m.strip() and m.strip() != "none"]
     account_env = a.account_env or acct0
+    a.pairs = a.pairs or DEFAULT_PAIRS.get(a.strategy, "EUR_USD")
     if a.telegram_test:
         return telegram_test()
+    if a.strategy == "orb":
+        bad = [s for s in a.pairs.upper().split(",") if s.strip() and s.strip() not in ORB_INSTRUMENTS]
+        if bad:
+            print(f"orb trades the New York cash session, so only {', '.join(ORB_INSTRUMENTS)}; "
+                  f"not {', '.join(bad)}.", file=sys.stderr)
+            return 2
+        if a.granularity != "M5":
+            print("orb was tested on 5-minute candles; use --granularity M5.", file=sys.stderr)
+            return 2
 
     # A real account must trade on real, current prices. Replaying synthetic
     # bars into OANDA sends orders priced off a made-up market.

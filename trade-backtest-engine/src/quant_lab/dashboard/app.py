@@ -32,7 +32,7 @@ from quant_lab.dashboard import theme as T
 from quant_lab.research import search_log as SL
 from quant_lab.dashboard.processes import (
     FOREX_DBS, FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_DBS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
-    DONCHIAN_PAIRS, STRATEGY_GRANULARITY, BotManager, CommandError, forex_command, forex_default_db,
+    STRATEGY_GRANULARITY, STRATEGY_PAIRS, BotManager, CommandError, forex_command, forex_default_db,
     futures_command, pretty_log,
 )
 
@@ -474,13 +474,15 @@ with tab_ctl:
         section("Forex bot", "OANDA")
         f1, f2 = st.columns(2)
         fx_strat = f1.selectbox("Strategy", FOREX_STRATEGIES, index=FOREX_STRATEGIES.index("hybrid"),
-                                key="fx_strat", help="donchian = the H4 trend bot with macro filters, "
-                                                     "on its own OANDA sub-account and database")
+                                key="fx_strat", help="donchian = the H4 trend bot with macro filters; "
+                                                     "orb = the 5-minute opening range breakout paper test "
+                                                     "on Nasdaq + S&P. Each on its own OANDA sub-account "
+                                                     "and database")
         fx_mode = f2.selectbox("Mode", ["paper, synthetic data", "paper, live OANDA prices",
                                         "OANDA practice account"], key="fx_mode")
         # widget keys include the strategy so its defaults (basket, H4, own database) load on switch
         pairs = st.text_input("Pairs (comma separated)",
-                              DONCHIAN_PAIRS if fx_strat == "donchian" else "EUR_USD", key=f"fx_pairs_{fx_strat}")
+                              STRATEGY_PAIRS.get(fx_strat, "EUR_USD"), key=f"fx_pairs_{fx_strat}")
         f3, f4, f5 = st.columns(3)
         g_def = STRATEGY_GRANULARITY.get(fx_strat, "M15")
         gran = f3.selectbox("Bar size", GRANULARITIES, index=GRANULARITIES.index(g_def), key=f"fx_gran_{fx_strat}")
@@ -496,6 +498,14 @@ with tab_ctl:
         if broker == "oanda" and fx_strat == "donchian":
             st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_DONCHIAN_ACCOUNT_ID` "
                     "(set it in .env). Macro filters carry, DXY, COT and events are on.")
+        elif broker == "oanda" and fx_strat == "orb":
+            st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_ORB_ACCOUNT_ID` "
+                    "(set it in .env). One trade a day per index at most, between 09:45 and 12:00 "
+                    "New York, always flat by 16:00. Leave it running all day: it can't trade a "
+                    "session it was off for.")
+        elif fx_strat == "orb" and data == "synthetic":
+            st.caption("Synthetic data is FX-shaped, so prices look odd for an index; it only checks "
+                       "the plumbing. Use live OANDA prices for a real paper run.")
         elif broker == "oanda":
             st.info("Sends real orders to your OANDA **practice** account.")
         start_ui(lambda: forex_command(pairs, fx_strat, broker, data, gran, fx_days, fx_bal, fx_db), "fx")
@@ -527,14 +537,14 @@ with tab_ctl:
                  "in `halted`. Use it when something is wrong, not to end a normal session.")
         k1, k2 = st.columns(2)
         kind = k1.radio("Bot", ["forex (OANDA practice)", "forex Donchian (OANDA practice)",
-                                "futures (IB Gateway)"], key="k_kind")
-        k_def = DONCHIAN_PAIRS if "Donchian" in kind else ("EUR_USD" if kind.startswith("forex") else "MES")
+                                "forex ORB (OANDA practice)", "futures (IB Gateway)"], key="k_kind")
+        k_strat = "donchian" if "Donchian" in kind else "orb" if "ORB" in kind else "hybrid"
+        k_def = STRATEGY_PAIRS.get(k_strat, "EUR_USD") if kind.startswith("forex") else "MES"
         target = k2.text_input("Pairs / symbol", k_def, key=f"k_sym_{kind}")
         confirm = st.text_input("Type KILL to confirm", key="k_confirm")
         if st.button("Run kill switch", disabled=confirm != "KILL", type="primary"):
             try:
-                strat = "donchian" if "Donchian" in kind else "hybrid"
-                cmd = (forex_command(target, strat, broker="oanda", kill=True) if kind.startswith("forex")
+                cmd = (forex_command(target, k_strat, broker="oanda", kill=True) if kind.startswith("forex")
                        else futures_command(target.upper(), broker="ib", kill=True))
             except CommandError as e:
                 st.error(str(e))
@@ -630,12 +640,27 @@ def idea_row(s: dict) -> str:
             + (f'<div class="ql-note" style="margin-top:2px">{escape(why)}</div>' if why else "") + "</div>")
 
 
+def paper_row(s: dict) -> str:
+    """A paper forward test that is running: the frozen setting, where, since when."""
+    p = s["paper"]
+    days = (pd.Timestamp.now().normalize() - pd.Timestamp(p["since"])).days
+    sub = " · ".join(escape(x) for x in (p.get("setting"), p.get("instruments")) if x)
+    dot = T.dot(P["primary"]).replace("ql-dot", "ql-dot ql-live")
+    return (f'<div class="ql-idea"><div class="ql-row"><span>{dot}<b>{escape(s["name"])}</b></span>'
+            f'{T.badge(P, "primary", "Paper")}</div>'
+            f'<div class="ql-meta" style="margin-top:2px">{sub}</div>'
+            f'<div class="ql-note" style="margin-top:2px">since {escape(p["since"])} ({days} days); '
+            f'backtest grade {escape(SL.LABELS[s["status"]].lower())}</div></div>')
+
+
 def search_table(tested: list) -> pd.DataFrame:
     rows = []
     for s in tested:
         m = s.get("metrics") or {}
         rows.append({"tested": s["tested"], "name": s["name"], "status": s["status"], "grade": SL.LABELS[s["status"]],
                      **{k: m.get(k) for k in SL.METRICS}, "source": s.get("source") or "",
+                     "paper": (f"since {s['paper']['since']}" if not s["paper"].get("until")
+                               else f"{s['paper']['since']} to {s['paper']['until']}") if s.get("paper") else "",
                      "note": s.get("note") or "", "pr": f"{GITHUB}/pull/{s['pr']}" if s.get("pr") else None})
     return pd.DataFrame(rows)
 
@@ -644,7 +669,9 @@ SEARCH_COLS = {
     "tested": st.column_config.TextColumn("Tested"), "name": st.column_config.TextColumn("Strategy", width="medium"),
     "grade": st.column_config.TextColumn("Grade"),
     **{k: st.column_config.NumberColumn(label, help=hlp, format="%.2f") for k, (label, hlp) in SL.METRICS.items()},
-    "source": st.column_config.TextColumn("Source"), "note": st.column_config.TextColumn("Note", width="large"),
+    "source": st.column_config.TextColumn("Source"),
+    "paper": st.column_config.TextColumn("Paper test", help="live forward test of one frozen setting on a practice account"),
+    "note": st.column_config.TextColumn("Note", width="large"),
     "pr": st.column_config.LinkColumn("PR", display_text=r"/pull/(\d+)$"),
 }
 
@@ -704,6 +731,11 @@ def strategy_search() -> None:
             if missing:
                 st.caption("Tested without a walk-forward Sharpe: " + ", ".join(missing) + ".")
     with right, st.container(key="card_search_queue"):
+        on_paper = log.on_paper()
+        if on_paper:
+            section("On paper now", "forward tests on a practice account")
+            html("".join(paper_row(s) for s in on_paper))
+            st.write("")
         section("Up next", "testing first, then by rank")
         if not queue:
             st.caption("The queue is empty. Send the strategy thread an idea.")

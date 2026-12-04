@@ -195,7 +195,8 @@ class TelegramNotifier:
         else:
             lines.append(f"Entry: {otype} order at {_px(entry)} (cancelled if not filled next bar)")
         dist = abs(entry - stop) if entry is not None and stop is not None else None
-        lines.append(f"Stop: {_px(stop)}" + (f" ({dist / pip:.1f} pips)" if dist and pip else ""))
+        unit = "points" if _is_index(sym) else "pips"
+        lines.append(f"Stop: {_px(stop)}" + (f" ({dist / pip:.1f} {unit})" if dist and pip else ""))
         targets = [t for _, t in (f.get("legs") or []) if t is not None]
         if not targets:
             lines.append("Target: none (the bot exits on its signal or trailing stop)")
@@ -204,14 +205,14 @@ class TelegramNotifier:
                 rr = abs(t - entry) / dist if dist else None
                 name = "Target" if len(targets) == 1 else f"Target {i}"
                 lines.append(f"{name}: {_px(t)}" + (f" ({rr:.1f}R)" if rr else ""))
-        lots = f" ({qty / 100_000:.2f} lots)" if qty and "_" in sym else ""
+        lots = f" ({qty / 100_000:.2f} lots)" if qty and "_" in sym and not _is_index(sym) else ""
         lines.append(f"Size: {_qty(qty)} units{lots}")
         pct, money, bal = f.get("risk_pct"), f.get("risk_money"), f.get("balance")
         if pct is not None:
             lines.append(f"Risk: {pct:.2f}% of balance ({money:,.2f} of {bal:,.2f})")
         if self.copy_balance and qty and bal:
             mine = qty * self.copy_balance / bal
-            lots_c = f" ({mine / 100_000:.2f} lots)" if "_" in sym else ""
+            lots_c = f" ({mine / 100_000:.2f} lots)" if "_" in sym and not _is_index(sym) else ""
             lines.append(f"Your size at {self.copy_balance:,.0f}: {_qty(mine)} units{lots_c}")
         if f.get("tag"):
             lines.append(f"Reason: {f['tag']}")
@@ -301,6 +302,11 @@ def _px(x: Any) -> str:
     if x is None:
         return "?"
     return f"{x:.5f}".rstrip("0").rstrip(".") if abs(x) < 1000 else f"{x:,.2f}"
+
+
+def _is_index(sym: str) -> bool:
+    """Index CFDs (NAS100_USD, DE30_EUR) have digits in their name; FX pairs don't."""
+    return any(ch.isdigit() for ch in sym or "")
 
 
 def _qty(x: Any) -> str:
