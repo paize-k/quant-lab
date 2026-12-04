@@ -1,12 +1,14 @@
 """Quant Lab bot dashboard (Streamlit).
 
 Start it with ``python run_dashboard.py`` (from ``trade-backtest-engine/``);
-it opens http://localhost:8501 in your browser. Three tabs:
+it opens http://localhost:8501 in your browser. Four tabs:
 
 * **Monitor**  state, positions, P&L, bars and signals, orders, rejections and
   the event log of every bot in a state database. Refreshes itself.
 * **Control**  start a forex or futures bot, stop it, read its log, and the
   kill switch.
+* **Strategy search**  every strategy idea tested or queued, from
+  ``docs/strategy_search.json`` (written by ``log_strategy.py``).
 * **Reports**  the HTML backtest reports in ``reports/``.
 
 Streamlit re-runs this file top to bottom on every click; functions marked
@@ -27,6 +29,7 @@ import streamlit as st
 
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard import theme as T
+from quant_lab.research import search_log as SL
 from quant_lab.dashboard.processes import (
     FOREX_DBS, FOREX_STRATEGIES, FUTURES_BROKERS, FUTURES_DBS, FUTURES_STRATEGIES, FUTURES_SYMBOLS, GRANULARITIES,
     DONCHIAN_PAIRS, STRATEGY_GRANULARITY, BotManager, CommandError, forex_command, forex_default_db,
@@ -164,7 +167,7 @@ with st.sidebar:
          'paper clean-up, which backs it up first.</div>')
 DB = WORKDIR / db_name
 
-tab_mon, tab_ctl, tab_rep = st.tabs(["Monitor", "Control", "Reports"])
+tab_mon, tab_search, tab_ctl, tab_rep = st.tabs(["Monitor", "Strategy search", "Control", "Reports"])
 
 
 # ================================================================ monitor
@@ -567,3 +570,161 @@ with tab_rep:
         else:                                   # Streamlit older than 1.5x
             import streamlit.components.v1 as components
             components.html(report_html, height=1100, scrolling=True)
+
+
+# ================================================================ strategy search
+GITHUB = "https://github.com/paize-k/quant-lab"
+SEARCH_FILE = SL.default_path(WORKDIR)
+
+
+def search_badge(status: str) -> str:
+    return T.badge(P, T.SEARCH_BADGE[status], SL.LABELS[status])
+
+
+def fmt(x, spec: str) -> str:
+    return "–" if x is None else format(x, spec)
+
+
+def sharpe_chart(df: pd.DataFrame):
+    """One bar per tested idea, coloured by grade, with the grade lines drawn in.
+    The axis stops at -1.5 so one terrible result doesn't squash the rest; the
+    printed number is always the real one."""
+    order = list(df.sort_values("wf_sharpe", ascending=False)["name"])
+    statuses = [s for s in SL.VERDICTS if s in set(df["status"])]
+    lo = -1.5
+    scale = alt.Scale(domain=[lo, max(1.0, float(df["wf_sharpe"].max()) + 0.2)], clamp=True)
+    x = alt.X("wf_sharpe:Q", title="walk-forward Sharpe after costs", scale=scale, axis=alt.Axis(format="+.1f"))
+    y = alt.Y("name:N", title=None, sort=order, axis=alt.Axis(labelLimit=320, labelOverlap=False))
+    base = alt.Chart(df).encode(y=y)
+    bars = base.mark_bar(cornerRadiusEnd=3, size=16).encode(
+        x=x,
+        color=alt.Color("grade:N", scale=alt.Scale(domain=[SL.LABELS[s] for s in statuses],
+                                                   range=[P[T.SEARCH_COLOUR[s]] for s in statuses])),
+        tooltip=[alt.Tooltip("name:N", title="Strategy"), alt.Tooltip("grade:N", title="Grade"),
+                 alt.Tooltip("wf_sharpe:Q", title="WF Sharpe", format="+.2f"),
+                 alt.Tooltip("deflated_sharpe:Q", title="Deflated Sharpe", format=".2f"),
+                 alt.Tooltip("pbo:Q", title="PBO", format=".2f"), alt.Tooltip("tested:N", title="Tested")])
+    lab = df.assign(at=df["wf_sharpe"].clip(lower=lo), txt=df["wf_sharpe"].map("{:+.2f}".format),
+                    pos=df["wf_sharpe"] >= 0, clipped=df["wf_sharpe"] < lo)
+    vals = alt.Chart(lab).mark_text(fontSize=10, color=P["muted"], dx=5, align="left").encode(
+        y=y, x=alt.X("at:Q", scale=scale), text="txt:N").transform_filter("datum.pos")
+    vals_neg = alt.Chart(lab).mark_text(fontSize=10, color=P["muted"], dx=-5, align="right").encode(
+        y=y, x=alt.X("at:Q", scale=scale), text="txt:N").transform_filter("!datum.pos && !datum.clipped")
+    # off the scale: print the real value inside the bar's clipped end
+    vals_clip = alt.Chart(lab).mark_text(fontSize=10, color=P["card"], dx=6, align="left", fontWeight=600).encode(
+        y=y, x=alt.X("at:Q", scale=scale), text="txt:N").transform_filter("datum.clipped")
+    lines = pd.DataFrame({"x": [0.0, 0.3, 0.5]})
+    rules = alt.Chart(lines).mark_rule(color=P["muted"], strokeDash=[3, 3], opacity=.7).encode(x=alt.X("x:Q", scale=scale))
+    layered = alt.layer(rules, bars, vals, vals_neg, vals_clip).properties(height=alt.Step(26))
+    return T.chart_config(layered, P)
+
+
+def idea_row(s: dict) -> str:
+    live = T.dot(P["primary"]).replace("ql-dot", "ql-dot ql-live") if s["status"] == SL.TESTING else ""
+    rank = f'<span class="ql-meta">#{s["rank"]}</span> ' if s.get("rank") else ""
+    sub = " · ".join(escape(x) for x in (s.get("source"), s.get("data")) if x)
+    why = s.get("note") or s.get("why") or ""
+    return (f'<div class="ql-idea"><div class="ql-row"><span>{live}{rank}<b>{escape(s["name"])}</b></span>'
+            f'{search_badge(s["status"])}</div>'
+            + (f'<div class="ql-meta" style="margin-top:2px">{sub}</div>' if sub else "")
+            + (f'<div class="ql-note" style="margin-top:2px">{escape(why)}</div>' if why else "") + "</div>")
+
+
+def search_table(tested: list) -> pd.DataFrame:
+    rows = []
+    for s in tested:
+        m = s.get("metrics") or {}
+        rows.append({"tested": s["tested"], "name": s["name"], "status": s["status"], "grade": SL.LABELS[s["status"]],
+                     **{k: m.get(k) for k in SL.METRICS}, "source": s.get("source") or "",
+                     "note": s.get("note") or "", "pr": f"{GITHUB}/pull/{s['pr']}" if s.get("pr") else None})
+    return pd.DataFrame(rows)
+
+
+SEARCH_COLS = {
+    "tested": st.column_config.TextColumn("Tested"), "name": st.column_config.TextColumn("Strategy", width="medium"),
+    "grade": st.column_config.TextColumn("Grade"),
+    **{k: st.column_config.NumberColumn(label, help=hlp, format="%.2f") for k, (label, hlp) in SL.METRICS.items()},
+    "source": st.column_config.TextColumn("Source"), "note": st.column_config.TextColumn("Note", width="large"),
+    "pr": st.column_config.LinkColumn("PR", display_text=r"/pull/(\d+)$"),
+}
+
+
+@st.fragment(run_every=REFRESH or None)
+def strategy_search() -> None:
+    if not SEARCH_FILE.exists():
+        st.info(f"No search log at `{SEARCH_FILE}` yet. `git pull` to get it, or start one with "
+                "`python log_strategy.py queue <id> \"<name>\"`.")
+        return
+    try:
+        log = SL.load(SEARCH_FILE)
+    except (SL.SearchLogError, ValueError) as e:
+        st.error(f"Can't read `{SEARCH_FILE.name}`: {e}. Run `python log_strategy.py check`.")
+        return
+    c, tested, queue = log.counts(), log.tested(), log.queue()
+    testing = [s for s in queue if s["status"] == SL.TESTING]
+    last = log.last_activity()
+    last_ts = pd.Timestamp(last).to_pydatetime() if last else None
+    good = c[SL.CREDIBLE]
+
+    html(f'<div class="ql-eyebrow">Research · {escape(SEARCH_FILE.name)}</div>'
+         f'<div class="ql-row"><div class="ql-title">Strategy search</div>'
+         f'<div class="ql-meta">last change {ago(last_ts)} · {local(last_ts, TZ) if last_ts else "-"}</div></div>'
+         '<div class="ql-sub">Every idea goes through the same test: real spreads and swaps, walk-forward on '
+         'unseen years, deflated Sharpe for the number of settings tried, PBO, and a random baseline. '
+         'New results arrive with each research PR; <code>git pull</code> and this page updates by itself.</div>')
+    st.write("")
+    with st.container(key="card_search_kpis"):
+        k = st.columns([3, 2, 2, 2, 2])
+        k[0].html(T.kpi("Credible edges found", f"{good}", "WF Sharpe > 0.5, deflated Sharpe > 0.9, PBO < 0.3",
+                        "ql-up" if good else "", hero=True))
+        k[1].html(T.kpi("Ideas tested", f"{len(tested)}", f"{c[SL.NO_EDGE]} no edge · {c[SL.WEAK]} weak"))
+        k[2].html(T.kpi("Promising", f"{c[SL.PROMISING]}", "worth a closer look, not yet trusted"))
+        k[3].html(T.kpi("Now testing", f"{len(testing)}", testing[0]["name"] if testing else "nothing running"))
+        k[4].html(T.kpi("In the queue", f"{c[SL.QUEUED]}", f"+ {c[SL.BLOCKED]} blocked"))
+        steps = [(SL.QUEUED, c[SL.QUEUED]), (SL.TESTING, c[SL.TESTING]), (SL.BLOCKED, c[SL.BLOCKED])]
+        verdicts = [(s, c[s]) for s in SL.VERDICTS]
+        def step(s, n):
+            return (f'<div class="ql-step"><div class="ql-eyebrow">{search_badge(s)}</div>'
+                    f'<div class="v">{n}</div></div>')
+        html('<div class="ql-eyebrow" style="margin-top:14px">Pipeline</div><div class="ql-flow">'
+             + "".join(step(s, n) for s, n in steps) + '<div class="ql-arrow">→</div>'
+             + "".join(step(s, n) for s, n in verdicts) + "</div>")
+
+    st.write("")
+    left, right = st.columns([7, 5], gap="medium")
+    with left, st.container(key="card_search_chart"):
+        section("Where each idea landed", "dashed lines: 0, promising (0.3), credible (0.5)")
+        df = search_table(tested)
+        plot = df[df["wf_sharpe"].notna()] if not df.empty else df
+        if plot.empty:
+            st.caption("Nothing tested yet.")
+        else:
+            st.altair_chart(sharpe_chart(plot), width="stretch")
+            missing = [s["name"] for s in tested if (s.get("metrics") or {}).get("wf_sharpe") is None]
+            if missing:
+                st.caption("Tested without a walk-forward Sharpe: " + ", ".join(missing) + ".")
+    with right, st.container(key="card_search_queue"):
+        section("Up next", "testing first, then by rank")
+        if not queue:
+            st.caption("The queue is empty. Send the strategy thread an idea.")
+        else:
+            html("".join(idea_row(s) for s in queue))
+
+    st.write("")
+    a, b = st.columns([8, 4], gap="medium")
+    with a, st.container(key="card_search_table"):
+        section("Scoreboard", "newest first; hover a column name for what it means")
+        if tested:
+            st.dataframe(df, hide_index=True, width="stretch", column_config=SEARCH_COLS,
+                         column_order=list(SEARCH_COLS))
+    with b, st.container(key="card_search_feed"):
+        section("Activity")
+        names = {s["id"]: s["name"] for s in log.strategies}
+        feed = sorted(log.activity, key=lambda x: x["ts"], reverse=True)[:10]
+        html("".join(f'<div class="ql-feed"><span class="ql-meta">{local(pd.Timestamp(e["ts"]), TZ)[:12]}'
+                     + (f' · {escape(names[e["id"]])}' if names.get(e.get("id")) and names[e["id"]] not in e["text"] else "")
+                     + f'</span><br>{escape(e["text"])}</div>' for e in feed))
+
+
+with tab_search:
+    strategy_search()
