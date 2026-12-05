@@ -450,7 +450,7 @@
     {
       "id": "smt-quarterly",
       "name": "SMT divergence NQ vs ES at 'quarterly theory' times",
-      "status": "queued",
+      "status": "testing",
       "source": "Praise's TikTok (@apollommxm, 4 Dec); ICT / Daye quarterly theory",
       "added": "2026-12-04",
       "tested": null,
@@ -458,7 +458,7 @@
       "why": "One index makes a new swing low and the other doesn't (SMT), around quarter boundaries (e.g. 09:00, 09:22) or before the 08:30 news, then trade the sweep reversal. SMT was only a sub-part of the 3-month ledges test, so this gets the full 8 years, with random-time and coin-flip baselines.",
       "rank": 14,
       "metrics": {},
-      "note": "",
+      "note": "Sequential SMT (consecutive quarters, ES vs NQ) on 10y LSE 1-min futures, with a before-the-news sub-test",
       "pr": null,
       "report": null
     },
@@ -728,6 +728,11 @@
       "ts": "2026-12-04T14:55:59Z",
       "id": "otex-gex",
       "text": "Blocked: OTE alone showed no edge (4 Dec), so the paid options data isn't worth it"
+    },
+    {
+      "ts": "2026-12-05T09:41:33Z",
+      "id": "smt-quarterly",
+      "text": "Started testing: Sequential SMT (consecutive quarters, ES vs NQ) on 10y LSE 1-min futures, with a before-the-news sub-test"
     }
   ]
 }
