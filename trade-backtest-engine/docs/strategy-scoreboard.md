@@ -21,7 +21,8 @@ Credible ideas are candidates.
 
 | Date | Strategy | Source | Data | WF Sharpe | Grade | Note | PR / report |
 |---|---|---|---|---|---|---|---|
-| 2026-12-04 | OTE pullback (62-79% fib, the free half of OTEX), 24 settings | Praise's TikTok / ICT | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.39 | No edge | 0/24 settings profitable, even before costs (best −0.002R at mid). No better than the same setups at a random 30-90% depth. 0/24 positive on the Dow and DAX. OTE + GEX now blocked. | this PR, PR #35 (code), `reports/ote.html`, `docs/theory/strategy-ote.md` |
+| 2026-12-05 | **Rerun on 10 years of ES/NQ futures** (ORB, ORB + EMA, HVN, OTE, ledges) | London Strategic Edge 1-min futures | ES + NQ 1-min/M5 2016-2026, futures costs; holdout YM, DAX CFD | ORB 0.63 | No grade changes | ORB picked the paper bot's setting again with the same edge (+0.04R/trade after costs) but DSR fell to 0.12; Dow 0.15, DAX −0.10. ORB + EMA still no better than always-long. HVN, OTE no edge. Ledges over 2,488 sessions: LVNs bounce ~3 points more than random in the first hour (real but tiny), model loses after costs. | this PR, PR #38, `docs/theory/rerun-lse-futures.md` |
+| 2026-12-04 | OTE pullback (62-79% fib, the free half of OTEX), 24 settings | Praise's TikTok / ICT | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.39 | No edge | 0/24 settings profitable, even before costs (best −0.002R at mid). No better than the same setups at a random 30-90% depth. 0/24 positive on the Dow and DAX. OTE + GEX now blocked. | PR #36, PR #35 (code), `reports/ote.html`, `docs/theory/strategy-ote.md` |
 | 2026-12-04 | ORB + 12 EMA filter (quantlabs), 16 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 1.05 | Weak | Promising on the numbers (DSR 0.71, PBO 0.08), but always-long with the same stop and 10R exit did better (Sharpe 1.00 vs 0.94). The EMA mostly adds long bias. Lost after costs on the Dow and DAX; 83% drawdown. | PR #34, `reports/orb_ema12.html`, `docs/theory/strategy-orb-ema.md` |
 | 2026-12-04 | HVN failed break (Orderflow Sniper, free part), 24 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.71 | No edge | 0/24 settings profitable, even before costs; no better than the same rejection-candle rule at random price levels. 0/24 positive on the Dow and DAX. | PR #30, `reports/hvn_break.html`, `docs/theory/strategy-hvn-break.md` |
 | 2026-12-04 | Opening range breakout (ORB), 24 settings | Zarattini & Aziz 2023 | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 0.83 | Weak | Promising on discovery (DSR 0.52, PBO 0.45; beats coin flips and always-long), but flat on the Dow and DAX it never saw. Candidate for a paper forward test only. **Paper bot running since 4 Dec 2026** (frozen `or15 breakout range rr2`, NAS100 + SPX500, OANDA practice; PR #29, `docs/theory/orb-paper-bot.md`). | PR #28, `reports/orb.html`, `docs/theory/strategy-orb.md` |
@@ -59,6 +60,11 @@ Credible ideas are candidates.
    filter to ORB raised its Sharpe, but buying the open every day with the same
    stop and exit did just as well. Any index idea that is long more often than
    short has to beat that, not just coin flips.
+8. **More data mostly confirmed, rarely rescued.** Ten years of futures with
+   real volume and lower costs gave the same grades as the CFD tests. The one
+   new fact: in the first hour, LVNs bounce slightly more often than random
+   levels (ledges, 2,488 sessions). It's a real effect, but smaller than the
+   cost of a trade.
 
 ## Backlog, ranked
 
