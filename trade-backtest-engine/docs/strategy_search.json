@@ -450,17 +450,22 @@
     {
       "id": "smt-quarterly",
       "name": "SMT divergence NQ vs ES at 'quarterly theory' times",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Praise's TikTok (@apollommxm, 4 Dec); ICT / Daye quarterly theory",
       "added": "2026-12-04",
-      "tested": null,
-      "data": "OANDA NAS100 + SPX500 M5 8y (already downloaded)",
+      "tested": "2026-12-05",
+      "data": "LSE ES + NQ 1-min futures 2016-2026; holdout YM vs ES",
       "why": "One index makes a new swing low and the other doesn't (SMT), around quarter boundaries (e.g. 09:00, 09:22) or before the 08:30 news, then trade the sweep reversal. SMT was only a sub-part of the 3-month ledges test, so this gets the full 8 years, with random-time and coin-flip baselines.",
-      "rank": 14,
-      "metrics": {},
-      "note": "Sequential SMT (consecutive quarters, ES vs NQ) on 10y LSE 1-min futures, with a before-the-news sub-test",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -1.02,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.0,
+        "trades_per_week": 4.7
+      },
+      "note": "Sequential SMT: 0/48 settings profitable after costs; frozen setting no better than random minutes or sweeps without SMT; Q3->Q4 not strongest; YM vs ES 0/48; before CPI/NFP no different from other days.",
+      "pr": 39,
+      "report": "reports/ssmt.html"
     },
     {
       "id": "po3-judas",
@@ -733,6 +738,11 @@
       "ts": "2026-12-05T09:41:33Z",
       "id": "smt-quarterly",
       "text": "Started testing: Sequential SMT (consecutive quarters, ES vs NQ) on 10y LSE 1-min futures, with a before-the-news sub-test"
+    },
+    {
+      "ts": "2026-12-05T09:45:37Z",
+      "id": "smt-quarterly",
+      "text": "Result: no edge (WF Sharpe -1.02, DSR 0.00, PBO 0.00)"
     }
   ]
 }

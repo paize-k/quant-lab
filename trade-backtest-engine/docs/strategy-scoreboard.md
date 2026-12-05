@@ -21,6 +21,7 @@ Credible ideas are candidates.
 
 | Date | Strategy | Source | Data | WF Sharpe | Grade | Note | PR / report |
 |---|---|---|---|---|---|---|---|
+| 2026-12-05 | Sequential SMT (ES vs NQ divergence across consecutive quarters; before-the-news sub-test) | Praise's TikToks (@apollommxm) | ES + NQ 1-min futures 2016-2026, 48 settings; holdout YM vs ES | −1.02 | No edge | 0/48 profitable after costs, 12/48 before (90-min only, ~+0.01R, same as on a random walk). Frozen setting no better than random minutes or sweeps without SMT; Q3→Q4 not strongest; YM vs ES 0/48. Before CPI/jobs: signal on 87% of news days vs 83% of others, direction hit 48%. | this PR, `docs/theory/strategy-ssmt.md` |
 | 2026-12-05 | **Rerun on 10 years of ES/NQ futures** (ORB, ORB + EMA, HVN, OTE, ledges) | London Strategic Edge 1-min futures | ES + NQ 1-min/M5 2016-2026, futures costs; holdout YM, DAX CFD | ORB 0.63 | No grade changes | ORB picked the paper bot's setting again with the same edge (+0.04R/trade after costs) but DSR fell to 0.12; Dow 0.15, DAX −0.10. ORB + EMA still no better than always-long. HVN, OTE no edge. Ledges over 2,488 sessions: LVNs bounce ~3 points more than random in the first hour (real but tiny), model loses after costs. | this PR, PR #38, `docs/theory/rerun-lse-futures.md` |
 | 2026-12-04 | OTE pullback (62-79% fib, the free half of OTEX), 24 settings | Praise's TikTok / ICT | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | −0.39 | No edge | 0/24 settings profitable, even before costs (best −0.002R at mid). No better than the same setups at a random 30-90% depth. 0/24 positive on the Dow and DAX. OTE + GEX now blocked. | PR #36, PR #35 (code), `reports/ote.html`, `docs/theory/strategy-ote.md` |
 | 2026-12-04 | ORB + 12 EMA filter (quantlabs), 16 settings | Praise's TikTok | NAS100 + SPX500 CFD M5 8y; holdout Dow, DAX | 1.05 | Weak | Promising on the numbers (DSR 0.71, PBO 0.08), but always-long with the same stop and 10R exit did better (Sharpe 1.00 vs 0.94). The EMA mostly adds long bias. Lost after costs on the Dow and DAX; 83% drawdown. | PR #34, `reports/orb_ema12.html`, `docs/theory/strategy-orb-ema.md` |
@@ -65,6 +66,11 @@ Credible ideas are candidates.
    new fact: in the first hour, LVNs bounce slightly more often than random
    levels (ledges, 2,488 sessions). It's a real effect, but smaller than the
    cost of a trade.
+9. **A pattern that shows up every day can't carry much information.** Two
+   correlated indices almost never break a level on the same minute, so SMT
+   divergence appears in most quarters (about 7,000 times a year on 90-minute
+   cycles). Its trades did no better than random minutes. Baselines that pick
+   "random" times must not peek at the path that made the signal.
 
 ## Backlog, ranked
 
