@@ -28,6 +28,10 @@ Settings come from ``.env`` (see ``.env.example``)::
     TELEGRAM_BLOCKED=0                 # 1 = also send blocked signals
     TELEGRAM_COPY_BALANCE=             # e.g. 10000: also show the size for
                                        # an account of this balance
+
+With a ``PropDesk`` (``prop=``, set up from the ``PROP_*`` settings, see
+``prop.py``) every trade alert also carries the lot size for a prop account,
+its news-window and Friday warnings, and the room left under its limits.
 """
 
 from __future__ import annotations
@@ -40,7 +44,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Callable, Dict, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 API = "https://api.telegram.org"
 
@@ -55,11 +59,12 @@ class TelegramNotifier:
                  copy_balance: Optional[float] = None, timeout: float = 5.0, attempts: int = 3,
                  min_interval: float = 1.0, max_queue: int = 200, post: Optional[Post] = None,
                  threaded: bool = True, sleep: Callable[[float], None] = time.sleep,
-                 err=None) -> None:
+                 err=None, prop=None) -> None:
         if not token or not chat_id:
             raise ValueError("TelegramNotifier needs a bot token and a chat id")
         self._token, self.chat_id = token, str(chat_id)
         self.label, self.send_blocked, self.copy_balance = label, send_blocked, copy_balance
+        self.prop = prop                     # optional PropDesk (prop-account sizing and limits)
         self.timeout, self.attempts, self.min_interval = timeout, max(1, attempts), min_interval
         self._post = post or self._http_post
         self._sleep = sleep
@@ -141,12 +146,13 @@ class TelegramNotifier:
         head = f"[{self.label}] " if self.label else ""
         sym = f.get("symbol") or bot
         if event == "bracket_sent":
-            return head + self._new_trade(sym, f)
+            return head + _join(self._new_trade(sym, f), self._prop("on_new_trade", bot, f))
         if event == "fill" and f.get("kind") == "entry":
-            return head + (f"FILLED {_dir(f.get('side'))} {sym} at {_px(f.get('price'))} "
-                           f"({_qty(f.get('qty'))} units)")
+            return head + _join(f"FILLED {_dir(f.get('side'))} {sym} at {_px(f.get('price'))} "
+                                f"({_qty(f.get('qty'))} units)", self._prop("on_fill", f))
         if event == "stop_modified" or event == "stop_to_breakeven":
             stop = f.get("stop")
+            self._prop("on_stop", bot, stop)
             if stop is None or self._last_stop.get(bot) == stop:
                 return None
             self._last_stop[bot] = stop
@@ -154,8 +160,9 @@ class TelegramNotifier:
             return head + f"{what} {sym}: new stop {_px(stop)}"
         if event == "trade_closed":
             self._last_stop.pop(bot, None)
-            return head + self._closed(sym, f)
+            return head + _join(self._closed(sym, f), self._prop("on_closed", f))
         if event == "entry_expired":
+            self._prop("on_expired", f)
             return head + (f"ENTRY EXPIRED {sym}: the order did not fill and was cancelled. "
                            f"Cancel yours too if it is still working.")
         if event in ("entry_blocked", "macro_block"):
@@ -184,6 +191,16 @@ class TelegramNotifier:
                 return None
             return head + f"NETWORK BACK {sym}: the bot is trading again."
         return None
+
+    def _prop(self, method: str, *args: Any) -> List[str]:
+        """Prop-desk lines for an event; a prop-desk failure never loses the alert."""
+        if self.prop is None:
+            return []
+        try:
+            return getattr(self.prop, method)(*args) or []
+        except Exception as e:  # noqa: BLE001
+            self._warn(f"prop desk: {method} failed: {e!r}")
+            return ["(prop-account lines unavailable: see the bot's log)"]
 
     def _new_trade(self, sym: str, f: Dict[str, Any]) -> str:
         side, qty, entry, stop = f.get("side"), f.get("qty"), f.get("entry"), f.get("stop")
@@ -287,6 +304,10 @@ class TelegramNotifier:
             print(self.scrub(msg), file=self._err)
         except Exception:  # noqa: BLE001
             pass
+
+
+def _join(text: str, extra: List[str]) -> str:
+    return "\n".join([text, *extra]) if extra else text
 
 
 def _dir(side: Any) -> str:
