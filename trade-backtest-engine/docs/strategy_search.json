@@ -481,6 +481,35 @@
       "note": "",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "gold-session",
+      "name": "Gold session breakout (hourly, flat by 16:00 NY)",
+      "status": "no_edge",
+      "source": "own idea, for the Alpha Direct copy alerts",
+      "added": "2026-12-07",
+      "tested": "2026-12-07",
+      "data": "OANDA H1 XAU_USD, 10 years",
+      "why": "small hourly stops fit a $25 per-asset limit",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.17,
+        "deflated_sharpe": 0.01,
+        "pbo": 0.18,
+        "trades_per_week": 2.3,
+        "net_return_pct_yr": -0.5
+      },
+      "note": "No edge: -0.002R/trade after costs for the frozen setting, always-long baseline Sharpe -0.88, 0/16 settings positive on the 7 majors. Only ~20% of last year's signals fit 0.01 lot under $25; copying every trade at $17.50 breaks the 5% trailing limit within a year 97% of the time.",
+      "pr": 41,
+      "report": "reports/gold_session.html",
+      "paper": {
+        "since": "2026-12-07",
+        "until": null,
+        "setting": "window=london, atr_stop=1.5, rr=3.0, ema=100",
+        "instruments": "XAU_USD",
+        "bot": "run_forex_bot.py --strategy gold",
+        "pr": 41
+      }
     }
   ],
   "activity": [
@@ -743,6 +772,21 @@
       "ts": "2026-12-05T09:45:37Z",
       "id": "smt-quarterly",
       "text": "Result: no edge (WF Sharpe -1.02, DSR 0.00, PBO 0.00)"
+    },
+    {
+      "ts": "2026-12-07T07:44:33Z",
+      "id": "gold-session",
+      "text": "Queued: Gold session breakout (hourly, flat by 16:00 NY)"
+    },
+    {
+      "ts": "2026-12-07T07:44:33Z",
+      "id": "gold-session",
+      "text": "Result: no edge (WF Sharpe -0.17, DSR 0.01, PBO 0.18)"
+    },
+    {
+      "ts": "2026-12-07T07:44:33Z",
+      "id": "gold-session",
+      "text": "Paper forward test started: window=london, atr_stop=1.5, rr=3.0, ema=100 on XAU_USD"
     }
   ]
 }

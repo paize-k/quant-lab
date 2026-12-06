@@ -41,6 +41,17 @@ practice sub-account (OANDA_ORB_ACCOUNT_ID in .env):
 (--pairs defaults to NAS100_USD,SPX500_USD for orb.) See
 docs/theory/orb-paper-bot.md.
 
+Gold session breakout paper bot (for the prop-account copy alerts): hourly
+XAU_USD candles, the frozen setting from gold_session_lab.py (an hourly close
+outside the Asian range in the London morning, stop 1.5 x hourly ATR, 3R
+target, 100-hour EMA filter, flat by 16:00 New York, no entries on the 10:00
+and 14:00 New York candles). Its own database (forex_gold.db) and its own
+OANDA practice sub-account (OANDA_GOLD_ACCOUNT_ID in .env):
+
+    python run_forex_bot.py --strategy gold --broker oanda
+
+No proven edge (see reports/gold_session.html and docs/theory/gold-paper-bot.md).
+
 State is kept per mode so results never mix: forex_state.db (OANDA practice),
 forex_live.db (OANDA live), forex_paper.db (paper on live OANDA prices) and
 forex_synthetic.db (synthetic replays); donchian uses forex_donchian*.db
@@ -77,6 +88,7 @@ from quant_lab.forex.execution import build_forex_bot  # noqa: E402
 from quant_lab.forex.strategies import (  # noqa: E402
     AsianRangeReversion, DonchianTrend, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
 )
+from quant_lab.forex.strategies.gold_session import GoldSessionBreakout  # noqa: E402
 from quant_lab.forex.strategies.orb import OpeningRangeBreakout  # noqa: E402
 
 # Where each mode keeps its state, and the tag written on its orders and trades.
@@ -88,32 +100,38 @@ MODES = {  # (broker, data, live) -> (database, source)
 }
 
 STRATEGIES = {"hybrid": ForexHybrid, "breakout": LondonNYBreakout, "pullback": MTFTrendPullback,
-              "asian": AsianRangeReversion, "donchian": DonchianTrend, "orb": OpeningRangeBreakout}
+              "asian": AsianRangeReversion, "donchian": DonchianTrend, "orb": OpeningRangeBreakout,
+              "gold": GoldSessionBreakout}
 # Settings per strategy when the bot runs it. Donchian: the setting walk-forward
 # picked last in macro_lab.py (55-bar 4H breakout, 3 ATR stop). ORB: the
 # setting walk-forward picked last in orb_lab.py ("or15 breakout range rr2"),
 # frozen on 4 Dec 2026 for the paper forward test. Don't re-tune it while the
 # test runs, or the forward test stops being out of sample.
 ORB_FROZEN = {"or_minutes": 15, "mode": "breakout", "stop": "range", "rr": 2.0}
+# Gold: the setting walk-forward picked last in gold_session_lab.py, frozen on
+# 6 Dec 2026 for the paper forward test. Same rule: don't re-tune it mid-test.
+GOLD_FROZEN = {"window": "london", "atr_stop": 1.5, "rr": 3.0, "ema": 100}
 BOT_PARAMS = {"donchian": {"entry_channel": 55, "atr_stop": 3.0, "signal_minutes": 240},
-              "orb": ORB_FROZEN}
+              "orb": ORB_FROZEN, "gold": GOLD_FROZEN}
 # Per-strategy defaults: (granularity, warm-up bars, macro filters, account id env var).
 # ORB warm-up: 5000 five-minute candles (OANDA's maximum per request) is about
 # 17 trading days, enough for the 14-session ATR behind the minimum stop.
 DEFAULTS = {"donchian": ("H4", 600, "carry,dxy,cot,events", "OANDA_DONCHIAN_ACCOUNT_ID"),
-            "orb": ("M5", 5000, "none", "OANDA_ORB_ACCOUNT_ID")}
+            "orb": ("M5", 5000, "none", "OANDA_ORB_ACCOUNT_ID"),
+            "gold": ("H1", 500, "none", "OANDA_GOLD_ACCOUNT_ID")}
 FALLBACK = ("M15", 500, "none", "OANDA_ACCOUNT_ID")
-DEFAULT_PAIRS = {"orb": "NAS100_USD,SPX500_USD"}
+DEFAULT_PAIRS = {"orb": "NAS100_USD,SPX500_USD", "gold": "XAU_USD"}
 # ORB's session times are New York's (09:30-16:00), so only US index CFDs fit.
 # US30 is allowed but failed the backtest; the forward test is Nasdaq + S&P.
 ORB_INSTRUMENTS = ("NAS100_USD", "SPX500_USD", "US30_USD")
-OWN_DB = ("donchian", "orb")   # strategies with their own state files
+GOLD_INSTRUMENTS = ("XAU_USD",)   # the setting was picked on gold only
+OWN_DB = ("donchian", "orb", "gold")   # strategies with their own state files
 
 
 def default_db(strategy: str, mode_db: str) -> str:
-    """Donchian and ORB keep their own files next to the hybrid bot's:
+    """Donchian, ORB and gold keep their own files next to the hybrid bot's:
     forex_donchian.db (practice), forex_donchian_paper.db, ..._live.db, ..._synthetic.db,
-    and the same for forex_orb*.db."""
+    and the same for forex_orb*.db and forex_gold*.db."""
     if strategy not in OWN_DB:
         return mode_db
     if mode_db == "forex_state.db":
@@ -123,14 +141,15 @@ def default_db(strategy: str, mode_db: str) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pairs", default=None, help="default EUR_USD (NAS100_USD,SPX500_USD for orb)")
+    ap.add_argument("--pairs", default=None,
+                    help="default EUR_USD (NAS100_USD,SPX500_USD for orb, XAU_USD for gold)")
     ap.add_argument("--strategy", default="hybrid", choices=sorted(STRATEGIES))
     ap.add_argument("--broker", default="paper", choices=["paper", "oanda"])
     ap.add_argument("--data", default=None, choices=["synthetic", "oanda"],
                     help="paper only: 'synthetic' (default) or 'oanda' (live candles). "
                          "--broker oanda always uses live OANDA candles.")
     ap.add_argument("--live", action="store_true", help="OANDA live server (real money)")
-    ap.add_argument("--granularity", default=None, help="default M15 (H4 for donchian)")
+    ap.add_argument("--granularity", default=None, help="default M15 (H4 for donchian, M5 for orb, H1 for gold)")
     ap.add_argument("--days", type=int, default=30, help="synthetic days to replay")
     ap.add_argument("--warmup-bars", type=int, default=None, help="default 500 (600 for donchian)")
     ap.add_argument("--balance", type=float, default=100_000.0, help="paper starting balance")
@@ -165,6 +184,14 @@ def main(argv=None) -> int:
             return 2
         if a.granularity != "M5":
             print("orb was tested on 5-minute candles; use --granularity M5.", file=sys.stderr)
+            return 2
+    if a.strategy == "gold":
+        bad = [s for s in a.pairs.upper().split(",") if s.strip() and s.strip() not in GOLD_INSTRUMENTS]
+        if bad:
+            print(f"gold was tested on XAU_USD only; not {', '.join(bad)}.", file=sys.stderr)
+            return 2
+        if a.granularity != "H1":
+            print("gold was tested on hourly candles; use --granularity H1.", file=sys.stderr)
             return 2
 
     # A real account must trade on real, current prices. Replaying synthetic
