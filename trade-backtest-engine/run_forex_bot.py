@@ -51,6 +51,11 @@ Telegram trade alerts (to copy trades by hand): put TELEGRAM_BOT_TOKEN and
 TELEGRAM_CHAT_ID in .env (setup: docs/theory/telegram-alerts.md), check them
 with --telegram-test, and every bot then sends new trades, fills, stop moves
 and closes to that chat. --no-telegram turns it off for one run.
+
+Prop-account copy lines (lot size for e.g. a $2,500 Alpha Direct account,
+news-window and Friday warnings, daily/per-asset room): set PROP_BALANCE
+and the other PROP_* settings in .env (see .env.example and
+docs/theory/prop-account-alerts.md). Fix the tally with prop_ledger.py.
 """
 
 from __future__ import annotations
@@ -254,13 +259,19 @@ def main(argv=None) -> int:
         runs.append((bot, feed))
     if a.kill:
         return 0
+    if notifier is not None and notifier.prop is not None:
+        notifier.prop.start(notifier.send)
     if notifier is not None:
         notifier.send(f"Bot started: {a.strategy} {a.granularity} on {', '.join(b.cfg.symbol for b, _ in runs)} "
-                      f"({source}). Trade alerts follow.")
+                      f"({source}). Trade alerts follow."
+                      + (f" Sized for {notifier.prop.rules.name} ${notifier.prop.rules.balance:,.0f}. "
+                         f"This bot has no proven edge." if notifier.prop is not None else ""))
     try:
         run_together(runs)
     finally:
         if notifier is not None:
+            if notifier.prop is not None:
+                notifier.prop.stop()
             notifier.send(f"Bot stopped: {a.strategy} {a.granularity}. Open trades keep their stops.")
             notifier.close(timeout=10)
     for bot, _ in runs:
@@ -280,11 +291,20 @@ def _macro_block(store, notifier, details) -> None:
 def _telegram(a):
     """A TelegramNotifier from .env, or None (with a hint if half set up)."""
     from quant_lab.core.live.telegram import TelegramNotifier
-    n = TelegramNotifier.from_env(label=f"{a.strategy} {a.granularity}")
+    label = f"{a.strategy} {a.granularity}"
+    try:
+        from quant_lab.core.live.prop import PropDesk
+        prop = PropDesk.from_env(os.environ, source=label, root=Path(__file__).resolve().parent,
+                                 macro_dir=Path(a.macro_dir))
+    except ValueError as e:
+        print(f"Prop-account lines off: {e}", file=sys.stderr)
+        prop = None
+    n = TelegramNotifier.from_env(label=label, prop=prop)
     if n is None and (os.environ.get("TELEGRAM_BOT_TOKEN") or os.environ.get("TELEGRAM_CHAT_ID")):
         print("Telegram alerts off: set both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env.", file=sys.stderr)
     elif n is not None:
-        print("Telegram alerts on" + (" (blocked signals too)" if n.send_blocked else ""), file=sys.stderr)
+        print("Telegram alerts on" + (" (blocked signals too)" if n.send_blocked else "")
+              + (f", sized for {prop.rules.name} ${prop.rules.balance:,.0f}" if prop else ""), file=sys.stderr)
     return n
 
 
