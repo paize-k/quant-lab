@@ -32,7 +32,7 @@ Money assumptions: the OANDA account the bot trades and the prop account
 are both in USD. ``risk_money / qty`` (from the bot's own event) is then the
 dollars lost per unit at the stop, which already includes the JPY or CHF
 conversion. One prop lot is ``contract_size`` units: 100,000 for FX pairs,
-and for index CFDs whatever the prop firm's MT5 symbol specification says
+100 ounces for gold (XAU_USD, the usual MT5 XAUUSD contract), and for index CFDs whatever the prop firm's MT5 symbol specification says
 (set ``PROP_CONTRACT_SIZES``; the default of 1 is a guess to check).
 
 None of the bots has a proven edge. These alerts make copies fit the rules;
@@ -66,6 +66,9 @@ from zoneinfo import ZoneInfo
 NEW_YORK = ZoneInfo("America/New_York")
 UTC = timezone.utc
 NOT_CCY = {"XAU", "XAG", "XPT", "XPD", "BCO", "WTICO"}   # metals/oil: only the quote currency moves them
+# Usual MT5 contract sizes (ounces per 1.00 lot). Without this gold fell through to
+# the FX default of 100,000 units and every gold copy was flagged SKIP.
+METAL_CONTRACTS = {"XAU_USD": 100.0, "XAG_USD": 5_000.0}
 
 
 def _hhmm(s: str) -> time:
@@ -156,6 +159,8 @@ class PropRules:
     def contract_size(self, symbol: str) -> float:
         if symbol in self.contract_sizes:
             return self.contract_sizes[symbol]
+        if symbol in METAL_CONTRACTS:
+            return METAL_CONTRACTS[symbol]
         return 1.0 if is_index(symbol) else 100_000.0
 
     def mt5_symbol(self, symbol: str) -> str:
@@ -464,7 +469,7 @@ class PropDesk:
                          f"loss on {sym}: Alpha adds them up (counted above).")
         lines += self._news_lines(sym, now, f.get("order_type"))
         lines += self._friday_lines(now)
-        if r.contract_size(sym) and is_index(sym) and sym not in r.contract_sizes:
+        if r.contract_size(sym) and (is_index(sym) or sym in METAL_CONTRACTS) and sym not in r.contract_sizes:
             lines.append(f"Check: contract size for {r.mt5_symbol(sym)} assumed {r.contract_size(sym):g} "
                          f"per lot; set PROP_CONTRACT_SIZES from MT5's symbol specification.")
         after = self.tally()

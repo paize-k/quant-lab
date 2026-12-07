@@ -37,7 +37,7 @@ LAUNCH = Path(__file__).with_name("launch.py")
 RUNS_FILE = "dashboard_runs.json"
 
 # Must match STRATEGIES in run_forex_bot.py / run_futures_bot.py (a test checks).
-FOREX_STRATEGIES = ("asian", "breakout", "donchian", "hybrid", "orb", "pullback")
+FOREX_STRATEGIES = ("asian", "breakout", "donchian", "gold", "hybrid", "orb", "pullback")
 FUTURES_STRATEGIES = ("hybrid", "orb", "trend", "vwap")
 FOREX_BROKERS = ("paper", "oanda")
 FUTURES_BROKERS = ("paper", "ib", "rithmic")
@@ -49,18 +49,18 @@ GRANULARITIES = ("M1", "M5", "M15", "M30", "H1", "H4", "D")
 FOREX_DBS = {("oanda", "oanda"): "forex_state.db", ("paper", "oanda"): "forex_paper.db",
              ("paper", "synthetic"): "forex_synthetic.db"}
 # The Donchian trend bot's basket (run_forex_bot.py docstring) and bar size,
-# and the ORB paper bot's two index CFDs. Must match run_forex_bot.py (tested).
+# the ORB paper bot's two index CFDs and the gold bot. Must match run_forex_bot.py (tested).
 DONCHIAN_PAIRS = "EUR_USD,GBP_USD,AUD_USD,USD_JPY,USD_CHF,USD_CAD,EUR_JPY"
 ORB_PAIRS = "NAS100_USD,SPX500_USD"
-STRATEGY_PAIRS = {"donchian": DONCHIAN_PAIRS, "orb": ORB_PAIRS}
-STRATEGY_GRANULARITY = {"donchian": "H4", "orb": "M5"}
-OWN_DB = ("donchian", "orb")
+STRATEGY_PAIRS = {"donchian": DONCHIAN_PAIRS, "orb": ORB_PAIRS, "gold": "XAU_USD"}
+STRATEGY_GRANULARITY = {"donchian": "H4", "orb": "M5", "gold": "H1"}
+OWN_DB = ("donchian", "orb", "gold")
 
 
 def forex_default_db(strategy: str, broker: str, data: str) -> str:
     """State file for a forex run; must match default_db() in run_forex_bot.py.
-    Donchian and ORB keep their own files (forex_donchian.db, forex_orb.db on
-    practice) so they never share a database with the hybrid bot."""
+    Donchian, ORB and gold keep their own files (forex_donchian.db, forex_orb.db,
+    forex_gold.db on practice) so they never share a database with the hybrid bot."""
     mode_db = FOREX_DBS[("oanda", "oanda") if broker == "oanda" else (broker, data)]
     if strategy not in OWN_DB:
         return mode_db
