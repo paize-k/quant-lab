@@ -539,8 +539,9 @@ with tab_ctl:
         fx_strat = f1.selectbox("Strategy", FOREX_STRATEGIES, index=FOREX_STRATEGIES.index("hybrid"),
                                 key="fx_strat", help="donchian = the H4 trend bot with macro filters; "
                                                      "orb = the 5-minute opening range breakout paper test "
-                                                     "on Nasdaq + S&P. Each on its own OANDA sub-account "
-                                                     "and database")
+                                                     "on Nasdaq + S&P; gold = the hourly gold session "
+                                                     "breakout for the prop copy alerts. Each on its own "
+                                                     "OANDA sub-account and database")
         fx_mode = f2.selectbox("Mode", ["paper, synthetic data", "paper, live OANDA prices",
                                         "OANDA practice account"], key="fx_mode")
         # widget keys include the strategy so its defaults (basket, H4, own database) load on switch
@@ -566,7 +567,11 @@ with tab_ctl:
                     "(set it in .env). One trade a day per index at most, between 09:45 and 12:00 "
                     "New York, always flat by 16:00. Leave it running all day: it can't trade a "
                     "session it was off for.")
-        elif fx_strat == "orb" and data == "synthetic":
+        elif broker == "oanda" and fx_strat == "gold":
+            st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_GOLD_ACCOUNT_ID` "
+                    "(set it in .env). At most one trade a day, entered 03:00-08:00 New York, always "
+                    "flat by 16:00. No proven edge: it exists to send copyable alerts.")
+        elif fx_strat in ("orb", "gold") and data == "synthetic":
             st.caption("Synthetic data is FX-shaped, so prices look odd for an index; it only checks "
                        "the plumbing. Use live OANDA prices for a real paper run.")
         elif broker == "oanda":
@@ -603,8 +608,10 @@ with tab_ctl:
                  "in `halted`. Use it when something is wrong, not to end a normal session.")
         k1, k2 = st.columns(2)
         kind = k1.radio("Bot", ["forex (OANDA practice)", "forex Donchian (OANDA practice)",
-                                "forex ORB (OANDA practice)", "futures (IB Gateway)"], key="k_kind")
-        k_strat = "donchian" if "Donchian" in kind else "orb" if "ORB" in kind else "hybrid"
+                                "forex ORB (OANDA practice)", "forex gold (OANDA practice)",
+                                "futures (IB Gateway)"], key="k_kind")
+        k_strat = ("donchian" if "Donchian" in kind else "orb" if "ORB" in kind
+                   else "gold" if "gold" in kind else "hybrid")
         k_def = STRATEGY_PAIRS.get(k_strat, "EUR_USD") if kind.startswith("forex") else "MES"
         target = k2.text_input("Pairs / symbol", k_def, key=f"k_sym_{kind}")
         confirm = st.text_input("Type KILL to confirm", key="k_confirm")
