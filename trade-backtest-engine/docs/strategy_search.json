@@ -528,7 +528,7 @@
         "trades_per_week": 9.7
       },
       "note": "0/18 settings profitable after the spread; best +0.007R at mid; no better than random bars or RSI without the STD filter; spread costs 0.17-0.65R per trade with 1-ATR stops; -$59 to -$75/month at 0.03 lots",
-      "pr": null,
+      "pr": 43,
       "report": "reports/rsi_std.html"
     }
   ],
@@ -820,6 +820,11 @@
     },
     {
       "ts": "2026-12-07T19:55:01Z",
+      "id": "gold-rsi-std",
+      "text": "Result: no edge (WF Sharpe -3.84, DSR 0.00, PBO 0.00)"
+    },
+    {
+      "ts": "2026-12-07T19:55:38Z",
       "id": "gold-rsi-std",
       "text": "Result: no edge (WF Sharpe -3.84, DSR 0.00, PBO 0.00)"
     }
