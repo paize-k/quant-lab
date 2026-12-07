@@ -510,6 +510,21 @@
         "bot": "run_forex_bot.py --strategy gold",
         "pr": 41
       }
+    },
+    {
+      "id": "gold-rsi-std",
+      "name": "Gold RSI + rising STD momentum (1-15 min)",
+      "status": "testing",
+      "source": "Praise's own hand-traded gold setup (Alpha Direct)",
+      "added": "2026-12-07",
+      "tested": null,
+      "data": "OANDA XAU_USD M1/M5/M15 bid/ask",
+      "why": "RSI(14) crossing 60-70 with rising rolling STD = buy, mirror = sell; Praise trades it by hand on a prop account, so test it with real spreads and Alpha's $25 per-asset daily limit",
+      "rank": 1,
+      "metrics": {},
+      "note": "18 settings (level 60/65/70 x STD 20/50 x 1/5/15 min), 1 ATR stop, 1.5R",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -787,6 +802,16 @@
       "ts": "2026-12-07T07:44:33Z",
       "id": "gold-session",
       "text": "Paper forward test started: window=london, atr_stop=1.5, rr=3.0, ema=100 on XAU_USD"
+    },
+    {
+      "ts": "2026-12-07T08:16:55Z",
+      "id": "gold-rsi-std",
+      "text": "Queued: Gold RSI + rising STD momentum (1-15 min)"
+    },
+    {
+      "ts": "2026-12-07T08:16:55Z",
+      "id": "gold-rsi-std",
+      "text": "Started testing: 18 settings (level 60/65/70 x STD 20/50 x 1/5/15 min), 1 ATR stop, 1.5R"
     }
   ]
 }
