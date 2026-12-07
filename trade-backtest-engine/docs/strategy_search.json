@@ -514,17 +514,22 @@
     {
       "id": "gold-rsi-std",
       "name": "Gold RSI + rising STD momentum (1-15 min)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Praise's own hand-traded gold setup (Alpha Direct)",
       "added": "2026-12-07",
-      "tested": null,
+      "tested": "2026-12-07",
       "data": "OANDA XAU_USD M1/M5/M15 bid/ask",
       "why": "RSI(14) crossing 60-70 with rising rolling STD = buy, mirror = sell; Praise trades it by hand on a prop account, so test it with real spreads and Alpha's $25 per-asset daily limit",
-      "rank": 1,
-      "metrics": {},
-      "note": "18 settings (level 60/65/70 x STD 20/50 x 1/5/15 min), 1 ATR stop, 1.5R",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -3.84,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.0,
+        "trades_per_week": 9.7
+      },
+      "note": "0/18 settings profitable after the spread; best +0.007R at mid; no better than random bars or RSI without the STD filter; spread costs 0.17-0.65R per trade with 1-ATR stops; -$59 to -$75/month at 0.03 lots",
       "pr": null,
-      "report": null
+      "report": "reports/rsi_std.html"
     }
   ],
   "activity": [
@@ -812,6 +817,11 @@
       "ts": "2026-12-07T08:16:55Z",
       "id": "gold-rsi-std",
       "text": "Started testing: 18 settings (level 60/65/70 x STD 20/50 x 1/5/15 min), 1 ATR stop, 1.5R"
+    },
+    {
+      "ts": "2026-12-07T19:55:01Z",
+      "id": "gold-rsi-std",
+      "text": "Result: no edge (WF Sharpe -3.84, DSR 0.00, PBO 0.00)"
     }
   ]
 }
