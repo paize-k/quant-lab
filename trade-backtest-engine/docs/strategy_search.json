@@ -553,17 +553,22 @@
     {
       "id": "gold-overnight-breakout",
       "name": "Gold overnight-range breakout (12 exact rules)",
-      "status": "testing",
+      "status": "weak",
       "source": "Praise's TikTok (quantlabs: viewer's gold strategy)",
       "added": "2026-12-13",
-      "tested": null,
+      "tested": "2026-12-13",
       "data": "OANDA XAU_USD M5 bid/ask 2018-2026; holdout NAS100/SPX500 M5",
       "why": "Video claims it beat 1,000 random traders in 2024-2026 but lost 17.9R in 2023",
       "rank": null,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": 0.15,
+        "deflated_sharpe": 0.35,
+        "pbo": 0.42,
+        "trades_per_week": 0.3
+      },
+      "note": "Exact rules +0.03R/trade (t 0.24), -10.9R 2019-23, +14.5R 2024-26; no better than random; loses on NAS/SPX. Not tradeable.",
+      "pr": 43,
+      "report": "docs/theory/strategy-gold-overnight-breakout.md"
     }
   ],
   "activity": [
@@ -881,6 +886,11 @@
       "ts": "2026-12-13T08:39:18Z",
       "id": "gold-overnight-breakout",
       "text": "Added as testing: Gold overnight-range breakout (12 exact rules)"
+    },
+    {
+      "ts": "2026-12-13T08:41:04Z",
+      "id": "gold-overnight-breakout",
+      "text": "Result: weak (WF Sharpe +0.15, DSR 0.35, PBO 0.42)"
     }
   ]
 }
