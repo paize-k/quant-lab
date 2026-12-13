@@ -272,7 +272,9 @@ def main(argv=None) -> int:
         extra = [(f"coin{s}", {**params, "flip": 0.5, "seed": s}) for s in range(1, a.seeds + 1)]
         extra += [("fade", {**params, "flip": 1.0}), ("long", {**params, "mode": "long"})]
         if a.ema:
-            extra += [("nofilter", {**params, "ema": 0, "mode": "candle" if params["mode"] == "ema" else params["mode"]})]
+            nf = {**params, "mode": "candle" if params["mode"] == "ema" else params["mode"]}
+            nf.update({"ema_filter": False} if params.get("exit") == "ema" else {"ema": 0})
+            extra += [("nofilter", nf)]
         run_universe(bl, extra, data_dir, pool, cls, PER_INST, prog)
         base = {"coin": [bl.stats(f"coin{s}") for s in range(1, a.seeds + 1)],
                 "fade": bl.stats("fade"), "long": bl.stats("long"), "long_daily": bl.portfolio("long"),

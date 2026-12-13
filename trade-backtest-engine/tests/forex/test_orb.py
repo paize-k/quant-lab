@@ -218,3 +218,9 @@ def test_trail_and_ema_exits_bank_the_morning_run_a_fixed_exit_gives_back():
         t = got[name]
         assert "12:00" < t.exit_ts.astimezone(NY).strftime("%H:%M") < "13:00"
         assert t.exit_price > got["fixed"].exit_price
+
+
+def test_ema_exit_without_the_entry_filter():
+    trend = [DAYS[0], (DAYS[1], +1, 2.0), (DAYS[2], +1)]
+    s = OpeningRangeBreakout(atr_period=2, ema=12, exit="ema", ema_filter=False)
+    assert _entries(s, trend) == [SignalAction.ENTER_LONG]       # the filter would have blocked this

@@ -40,6 +40,9 @@ open once a bar closes on the wrong side of the EMA (momentum gone); it needs
 ``ema`` > 0. Both still close by the session close, and ``rr`` still caps
 the target (use a large ``rr`` to let the trail do the work).
 
+``ema_filter=False`` keeps the EMA for an ``"ema"`` exit but drops the entry
+filter (the "same setting without the filter" baseline).
+
 ``flip`` / ``seed``: as in the IFVG strategy, mirror the direction with that
 probability, for coin-flip baselines.
 """
@@ -68,7 +71,7 @@ class OpeningRangeBreakout(BaseStrategy):
         "tz": "America/New_York", "open_time": "09:30", "close_time": "16:00", "entry_cutoff": "12:00",
         "or_minutes": 5, "mode": "candle", "stop": "range", "atr_frac": 0.1, "min_stop_atr": 0.02,
         "rr": 10.0, "atr_period": 14, "ema": 0, "flip": 0.0, "seed": 0,
-        "exit": "fixed", "trail_atr": 0.25,
+        "exit": "fixed", "trail_atr": 0.25, "ema_filter": True,
     }
 
     def validate_params(self) -> None:
@@ -210,7 +213,7 @@ class OpeningRangeBreakout(BaseStrategy):
         p = self.params
         if side == 0 or self.atr_value is None:
             return Signal.hold()
-        if self.ema is not None:                                        # trend filter on the signal bar
+        if self.ema is not None and p["ema_filter"]:                    # trend filter on the signal bar
             if self.ema_value is None or (side > 0 and bar.close <= self.ema_value) or (side < 0 and bar.close >= self.ema_value):
                 return Signal.hold()
         if p["flip"] and self.rng.random() < p["flip"]:
