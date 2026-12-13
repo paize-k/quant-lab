@@ -530,6 +530,21 @@
       "note": "0/18 settings profitable after the spread; best +0.007R at mid; no better than random bars or RSI without the STD filter; spread costs 0.17-0.65R per trade with 1-ATR stops; -$59 to -$75/month at 0.03 lots",
       "pr": 43,
       "report": "reports/rsi_std.html"
+    },
+    {
+      "id": "trade-memory",
+      "name": "Trade memory: k-nearest past trades filter (ORB, gold RSI)",
+      "status": "testing",
+      "source": "Praise's TikTok (Jesse Rutkowski, AI trader with vector-embedding memory, 13 Dec)",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "LSE ES/NQ M5 10y (ORB); OANDA XAU_USD M15 8y",
+      "why": "Before each trade, find the most similar past trades (direction-signed momentum, range position, volatility, time) and only take it if they made money. Tested as a filter on ORB (small edge) and gold RSI (no edge) against random skips and shuffled memory.",
+      "rank": 2,
+      "metrics": {},
+      "note": "12 variants per strategy: k 10/25/50 x threshold 0/0.1R x features",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -827,6 +842,16 @@
       "ts": "2026-12-07T19:55:38Z",
       "id": "gold-rsi-std",
       "text": "Result: no edge (WF Sharpe -3.84, DSR 0.00, PBO 0.00)"
+    },
+    {
+      "ts": "2026-12-13T07:44:54Z",
+      "id": "trade-memory",
+      "text": "Queued: Trade memory: k-nearest past trades filter (ORB, gold RSI)"
+    },
+    {
+      "ts": "2026-12-13T07:44:54Z",
+      "id": "trade-memory",
+      "text": "Started testing: 12 variants per strategy: k 10/25/50 x threshold 0/0.1R x features"
     }
   ]
 }
