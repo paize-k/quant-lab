@@ -647,17 +647,22 @@
     {
       "id": "vwap-ema9-cross",
       "name": "EMA9 crosses session VWAP (OHLC4): long above, short below, out on a break of EMA9",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Praise's Instagram reel (algo.jan automating austin.daytrades)",
       "added": "2026-12-13",
-      "tested": null,
+      "tested": "2026-12-13",
       "data": "OANDA NAS100+SPX500 M5 8y; holdouts US30, DE30",
       "why": "Reel claims MES 3m 2025-26: +200%, PF 2.17, Sharpe 1.8, 174 trades",
       "rank": null,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": -0.4,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.02,
+        "trades_per_week": 9.1
+      },
+      "note": "0/16 settings positive after costs; best +0.077R at mid, 0.000R net, DD 46%; coin flip at the same crosses +0.060R mid; 2025 -4.2%, 2026 -0.1% (the reel's window); Dow/DAX Sharpe -1.07/-1.16",
+      "pr": 43,
+      "report": "docs/theory/strategy-vwap-ema9.md"
     }
   ],
   "activity": [
@@ -1035,6 +1040,11 @@
       "ts": "2026-12-13T19:50:53Z",
       "id": "vwap-ema9-cross",
       "text": "Added as testing: EMA9 crosses session VWAP (OHLC4): long above, short below, out on a break of EMA9"
+    },
+    {
+      "ts": "2026-12-13T20:08:30Z",
+      "id": "vwap-ema9-cross",
+      "text": "Result: no edge (WF Sharpe -0.40, DSR 0.00, PBO 0.02)"
     }
   ]
 }
