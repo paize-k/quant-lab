@@ -534,17 +534,21 @@
     {
       "id": "trade-memory",
       "name": "Trade memory: k-nearest past trades filter (ORB, gold RSI)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Praise's TikTok (Jesse Rutkowski, AI trader with vector-embedding memory, 13 Dec)",
       "added": "2026-12-13",
-      "tested": null,
-      "data": "LSE ES/NQ M5 10y (ORB); OANDA XAU_USD M15 8y",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100/SPX500 M5 + XAU_USD M15 bid/ask, Dec 2018-Dec 2026",
       "why": "Before each trade, find the most similar past trades (direction-signed momentum, range position, volatility, time) and only take it if they made money. Tested as a filter on ORB (small edge) and gold RSI (no edge) against random skips and shuffled memory.",
-      "rank": 2,
-      "metrics": {},
-      "note": "12 variants per strategy: k 10/25/50 x threshold 0/0.1R x features",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.1,
+        "deflated_sharpe": 0.94,
+        "pbo": 0.42
+      },
+      "note": "Filter on ORB and gold RSI+STD. ORB: WF 0.10 vs 0.65 taking every trade; gold WF -0.71, DSR 0.00. Gaps below random-walk level.",
+      "pr": 43,
+      "report": "docs/theory/strategy-trade-memory.md"
     }
   ],
   "activity": [
@@ -852,6 +856,11 @@
       "ts": "2026-12-13T07:44:54Z",
       "id": "trade-memory",
       "text": "Started testing: 12 variants per strategy: k 10/25/50 x threshold 0/0.1R x features"
+    },
+    {
+      "ts": "2026-12-13T07:55:39Z",
+      "id": "trade-memory",
+      "text": "Result: no edge (WF Sharpe +0.10, DSR 0.94, PBO 0.42)"
     }
   ]
 }
