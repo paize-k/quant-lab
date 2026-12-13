@@ -603,6 +603,36 @@
       "note": "Not a strategy: the video shows a tool that turns YouTube tutorials into reusable Claude skills. Needs a specific trading tutorial to test.",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "orb-ema-close-trail",
+      "name": "First 5-min candle vs 12 EMA, enter at its close, trailing stop (quantlabs, as actually spoken)",
+      "status": "queued",
+      "source": "Praise's TikTok (thequantbuilder 7685663405004426529), transcript",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "OANDA NAS100/SPX500 M5 8y; holdout US30, DE30",
+      "why": "Transcript shows entry at the first candle's close with a trailing stop, not the breakout + fixed target we tested in orb-ema-filter",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "smc-three",
+      "name": "Liquidity sweep reversal, supply/demand zones, break and retest (3 beginner SMC setups)",
+      "status": "queued",
+      "source": "Praise's TikTok (experttradingschool 7708352643701214484), transcript",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "OANDA index CFD M5 / XAU M15",
+      "why": "Three fully spoken rule sets (close-back-inside sweep, zone + engulfing/hammer, break then retest), 2R targets",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -945,6 +975,16 @@
       "ts": "2026-12-13T10:03:16Z",
       "id": "youtube-tutorial-bot",
       "text": "Blocked: Not a strategy: the video shows a tool that turns YouTube tutorials into reusable Claude skills. Needs a specific trading tutorial to test."
+    },
+    {
+      "ts": "2026-12-13T18:57:08Z",
+      "id": "orb-ema-close-trail",
+      "text": "Queued: First 5-min candle vs 12 EMA, enter at its close, trailing stop (quantlabs, as actually spoken)"
+    },
+    {
+      "ts": "2026-12-13T18:57:08Z",
+      "id": "smc-three",
+      "text": "Queued: Liquidity sweep reversal, supply/demand zones, break and retest (3 beginner SMC setups)"
     }
   ]
 }
