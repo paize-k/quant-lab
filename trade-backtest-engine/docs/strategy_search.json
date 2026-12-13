@@ -592,7 +592,7 @@
     {
       "id": "youtube-tutorial-bot",
       "name": "AI tool that turns YouTube trading tutorials into strategies",
-      "status": "queued",
+      "status": "blocked",
       "source": "Praise's TikTok (benkimball.ai)",
       "added": "2026-12-13",
       "tested": null,
@@ -600,7 +600,7 @@
       "why": "Queued after congress-copy; need to see which strategy it actually produces",
       "rank": null,
       "metrics": {},
-      "note": "",
+      "note": "Not a strategy: the video shows a tool that turns YouTube tutorials into reusable Claude skills. Needs a specific trading tutorial to test.",
       "pr": null,
       "report": null
     }
@@ -940,6 +940,11 @@
       "ts": "2026-12-13T10:02:45Z",
       "id": "congress-copy",
       "text": "Result: weak (WF Sharpe +0.38, DSR 0.45, PBO 0.85)"
+    },
+    {
+      "ts": "2026-12-13T10:03:16Z",
+      "id": "youtube-tutorial-bot",
+      "text": "Blocked: Not a strategy: the video shows a tool that turns YouTube tutorials into reusable Claude skills. Needs a specific trading tutorial to test."
     }
   ]
 }
