@@ -607,17 +607,22 @@
     {
       "id": "orb-ema-close-trail",
       "name": "First 5-min candle vs 12 EMA, enter at its close, trailing stop (quantlabs, as actually spoken)",
-      "status": "testing",
+      "status": "weak",
       "source": "Praise's TikTok (thequantbuilder 7685663405004426529), transcript",
       "added": "2026-12-13",
-      "tested": null,
-      "data": "OANDA NAS100/SPX500 M5 8y; holdout US30, DE30",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100+SPX500 M5 bid/ask 8y; holdouts US30, DE30 M5",
       "why": "Transcript shows entry at the first candle's close with a trailing stop, not the breakout + fixed target we tested in orb-ema-filter",
       "rank": null,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": 1.0,
+        "deflated_sharpe": 0.82,
+        "pbo": 0.23,
+        "trades_per_week": 8.4
+      },
+      "note": "Promising on the numbers, but always-long with the same exit made +0.122R vs +0.128R a trade; trailing adds nothing over a fixed 10R target; Dow -0.03 and DAX -0.30 Sharpe; 73% drawdown",
+      "pr": 43,
+      "report": "docs/theory/strategy-orb-ema-trail.md"
     },
     {
       "id": "smc-three",
@@ -1005,6 +1010,11 @@
       "ts": "2026-12-13T19:28:56Z",
       "id": "smc-three",
       "text": "Result: no edge (WF Sharpe -0.69, DSR 0.00, PBO 0.22)"
+    },
+    {
+      "ts": "2026-12-13T19:44:35Z",
+      "id": "orb-ema-close-trail",
+      "text": "Result: weak (WF Sharpe +1.00, DSR 0.82, PBO 0.23)"
     }
   ]
 }

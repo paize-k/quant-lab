@@ -25,6 +25,7 @@ lives.
 | [Gold overnight-range breakout](strategy-gold-overnight-breakout.md) | the "12 exact rules" as equations, a worked trade, why 15 trades a year can't confirm 11 tuned numbers, cherry-picked years vs walk-forward |
 | [Copying Congress trades](strategy-congress-copy.md) | the STOCK Act filing delay, excess return over SPY, same-date random-stock baselines, what longer studies found |
 | [Three SMC setups](strategy-smc-three.md) | sweep, supply/demand and retest as equations, why a 2R target nets zero without an edge, how spread eats tight stops |
+| [ORB vs 12 EMA with a trailing stop](strategy-orb-ema-trail.md) | trailing stops as equations, why a wide trail equals a fixed target, always-long as the baseline that bites |
 | [Sequential SMT](strategy-ssmt.md) | Quarterly-theory cycles in New York time, SMT divergence as an equation, why a common pattern carries little information, a random-time baseline that doesn't peek at the future, costs in R with tight stops, the before-the-news sub-test |
 | [Rerun on 10 years of ES/NQ futures](rerun-lse-futures.md) | Futures costs as a bid/ask, why 57 → 2,488 sessions shrinks error bars ~6.6x, a statistically real level effect that is still smaller than costs, what the rerun means for the ORB paper bot |
 | [Strategy test: OTE pullback](strategy-ote.md) | Fractal swings and why they're confirmed late, the 62-79% Fibonacci entry and its reward-to-risk, limit-order fills, the random-depth baseline, the how-to-review guide for that PR |
