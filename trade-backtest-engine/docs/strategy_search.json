@@ -573,17 +573,21 @@
     {
       "id": "congress-copy",
       "name": "Copy Congress members' disclosed stock trades",
-      "status": "testing",
+      "status": "weak",
       "source": "Praise's TikTok (Alex Carter, Claude as an AI trader)",
       "added": "2026-12-13",
-      "tested": null,
+      "tested": "2026-12-13",
       "data": "capitolstockwatch.com 2026 filings + Yahoo daily prices",
       "why": "Video shows an AI agent copying a politician's disclosed trades on a paper account",
       "rank": null,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": 0.38,
+        "deflated_sharpe": 0.45,
+        "pbo": 0.85
+      },
+      "note": "Video's version -0.10% vs SPY per copy; no better than random stocks same dates; 1 year of filings only.",
+      "pr": 43,
+      "report": "docs/theory/strategy-congress-copy.md"
     },
     {
       "id": "youtube-tutorial-bot",
@@ -931,6 +935,11 @@
       "ts": "2026-12-13T09:59:42Z",
       "id": "youtube-tutorial-bot",
       "text": "Queued: AI tool that turns YouTube trading tutorials into strategies"
+    },
+    {
+      "ts": "2026-12-13T10:02:45Z",
+      "id": "congress-copy",
+      "text": "Result: weak (WF Sharpe +0.38, DSR 0.45, PBO 0.85)"
     }
   ]
 }
