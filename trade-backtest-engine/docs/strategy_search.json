@@ -643,6 +643,21 @@
       "note": "0/22 settings positive after costs; best (retest of a triple top, 3R) +0.07R at mid, -0.04R net; beat 80% of coin flips; 0/22 positive on Dow, DAX, gold",
       "pr": 43,
       "report": "docs/theory/strategy-smc-three.md"
+    },
+    {
+      "id": "vwap-ema9-cross",
+      "name": "EMA9 crosses session VWAP (OHLC4): long above, short below, out on a break of EMA9",
+      "status": "testing",
+      "source": "Praise's Instagram reel (algo.jan automating austin.daytrades)",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "OANDA NAS100+SPX500 M5 8y; holdouts US30, DE30",
+      "why": "Reel claims MES 3m 2025-26: +200%, PF 2.17, Sharpe 1.8, 174 trades",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1015,6 +1030,11 @@
       "ts": "2026-12-13T19:44:35Z",
       "id": "orb-ema-close-trail",
       "text": "Result: weak (WF Sharpe +1.00, DSR 0.82, PBO 0.23)"
+    },
+    {
+      "ts": "2026-12-13T19:50:53Z",
+      "id": "vwap-ema9-cross",
+      "text": "Added as testing: EMA9 crosses session VWAP (OHLC4): long above, short below, out on a break of EMA9"
     }
   ]
 }
