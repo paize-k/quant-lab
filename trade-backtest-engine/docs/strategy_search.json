@@ -549,6 +549,21 @@
       "note": "Filter on ORB and gold RSI+STD. ORB: WF 0.10 vs 0.65 taking every trade; gold WF -0.71, DSR 0.00. Gaps below random-walk level.",
       "pr": 43,
       "report": "docs/theory/strategy-trade-memory.md"
+    },
+    {
+      "id": "gold-overnight-breakout",
+      "name": "Gold overnight-range breakout (12 exact rules)",
+      "status": "testing",
+      "source": "Praise's TikTok (quantlabs: viewer's gold strategy)",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "OANDA XAU_USD M5 bid/ask 2018-2026; holdout NAS100/SPX500 M5",
+      "why": "Video claims it beat 1,000 random traders in 2024-2026 but lost 17.9R in 2023",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -861,6 +876,11 @@
       "ts": "2026-12-13T07:55:39Z",
       "id": "trade-memory",
       "text": "Result: no edge (WF Sharpe +0.10, DSR 0.94, PBO 0.42)"
+    },
+    {
+      "ts": "2026-12-13T08:39:18Z",
+      "id": "gold-overnight-breakout",
+      "text": "Added as testing: Gold overnight-range breakout (12 exact rules)"
     }
   ]
 }
