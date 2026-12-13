@@ -569,6 +569,36 @@
       "note": "Exact rules +0.03R/trade (t 0.24), -10.9R 2019-23, +14.5R 2024-26; no better than random; loses on NAS/SPX. Not tradeable.",
       "pr": 43,
       "report": "docs/theory/strategy-gold-overnight-breakout.md"
+    },
+    {
+      "id": "congress-copy",
+      "name": "Copy Congress members' disclosed stock trades",
+      "status": "testing",
+      "source": "Praise's TikTok (Alex Carter, Claude as an AI trader)",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "capitolstockwatch.com 2026 filings + Yahoo daily prices",
+      "why": "Video shows an AI agent copying a politician's disclosed trades on a paper account",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "youtube-tutorial-bot",
+      "name": "AI tool that turns YouTube trading tutorials into strategies",
+      "status": "queued",
+      "source": "Praise's TikTok (benkimball.ai)",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "",
+      "why": "Queued after congress-copy; need to see which strategy it actually produces",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -891,6 +921,16 @@
       "ts": "2026-12-13T08:41:04Z",
       "id": "gold-overnight-breakout",
       "text": "Result: weak (WF Sharpe +0.15, DSR 0.35, PBO 0.42)"
+    },
+    {
+      "ts": "2026-12-13T09:59:42Z",
+      "id": "congress-copy",
+      "text": "Added as testing: Copy Congress members' disclosed stock trades"
+    },
+    {
+      "ts": "2026-12-13T09:59:42Z",
+      "id": "youtube-tutorial-bot",
+      "text": "Queued: AI tool that turns YouTube trading tutorials into strategies"
     }
   ]
 }
