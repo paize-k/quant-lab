@@ -26,6 +26,13 @@ Same bar as every other test (see docs/strategy-scoreboard.md):
 Positions are closed by the cash close, so no overnight financing is paid
 (the 2.5%/yr index financing from ifvg_lab.py applies only if a trade is
 somehow held overnight).
+
+``--trail`` (with ``--ema 12``): the quantlabs "982%" video as actually
+spoken: the first 5-minute candle's close vs the 12 EMA sets the side, enter
+at its close, then trail the stop. 24 settings: side from the EMA or from the
+candle (EMA-filtered) x stop at the range or 10% ATR x exit (fixed 2R, fixed
+10R, ATR trail 0.1/0.25/0.5 x daily ATR, or exit on a close back across the
+EMA). Baselines keep the same exit.
 """
 
 from __future__ import annotations
@@ -79,7 +86,22 @@ HOLDOUTS = [("Dow 30, M5", ["US30_USD"], "M5"), ("DAX, M5", ["DE30_EUR"], "M5")]
 N_SEEDS = 30
 
 
-def settings(ema: int = 0) -> list:
+EXITS = [("fixed2", {"exit": "fixed", "rr": 2.0}), ("fixed10", {"exit": "fixed", "rr": 10.0}),
+         ("trail0.1", {"exit": "trail", "trail_atr": 0.1, "rr": 100.0}),
+         ("trail0.25", {"exit": "trail", "trail_atr": 0.25, "rr": 100.0}),
+         ("trail0.5", {"exit": "trail", "trail_atr": 0.5, "rr": 100.0}),
+         ("emaexit", {"exit": "ema", "rr": 100.0})]
+
+
+def settings(ema: int = 0, trail: bool = False) -> list:
+    if trail:
+        out = []
+        for mode in ("ema", "candle"):
+            for stop in ("range", "atr"):
+                for name, ex in EXITS:
+                    out.append((f"mode={mode}, stop={stop}, exit={name}",
+                                {"or_minutes": 5, "mode": mode, "stop": stop, "ema": ema or 12, **ex}))
+        return out
     if not ema:
         return [(_label(p), p) for p in param_grid(GRID)]
     return [(_label(p), {**p, "ema": ema}) for p in param_grid(GRID_EMA)]
@@ -221,18 +243,21 @@ def main(argv=None) -> int:
     ap.add_argument("--seeds", type=int, default=N_SEEDS)
     ap.add_argument("--workers", type=int, default=max(1, mp.cpu_count()))
     ap.add_argument("--ema", type=int, default=0, help="test the EMA-filter variant with this EMA period")
+    ap.add_argument("--trail", action="store_true", help="first 5-min candle vs EMA with trailing exits (sets --ema 12 if unset)")
     ap.add_argument("--idea", default=None, help="id in strategy_search.json, for the dashboard progress bar")
     a = ap.parse_args(argv)
+    if a.trail and not a.ema:
+        a.ema = 12
     if a.ema and a.out == str(HERE / "reports" / "orb.html"):
-        a.out = str(HERE / "reports" / f"orb_ema{a.ema}.html")
+        a.out = str(HERE / "reports" / (f"orb_ema{a.ema}_trail.html" if a.trail else f"orb_ema{a.ema}.html"))
     data_dir = Path(a.data_dir)
-    sets = settings(a.ema)
+    sets = settings(a.ema, a.trail)
     labels = [l for l, _ in sets]
     cls = OpeningRangeBreakout
     n_disc = len(DISCOVERY[1])
     total = (n_disc * len(sets) + n_disc * (a.seeds + 2 + (1 if a.ema else 0))
              + sum(len(i) for _, i, _ in HOLDOUTS) * len(sets))
-    prog = LabProgress(a.idea or ("orb-ema-filter" if a.ema else "orb-5m"), total)
+    prog = LabProgress(a.idea or ("orb-ema-close-trail" if a.trail else "orb-ema-filter" if a.ema else "orb-5m"), total)
 
     with mp.Pool(a.workers) as pool:
         disc = Universe(*DISCOVERY)

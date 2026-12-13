@@ -147,3 +147,74 @@ def test_ema_filter_allows_trades_with_the_trend_and_blocks_against_it():
 def test_ema_mode_needs_a_period():
     with pytest.raises(ValueError):
         OpeningRangeBreakout(mode="ema")
+
+
+def _up_then_down(day: datetime):
+    """Up first candle, +3 a bar until 12:00, then -3 a bar to the close."""
+    rows, idx = session(day, +1, 3.0)
+    t0 = datetime(day.year, day.month, day.day, 12, 0, tzinfo=NY).astimezone(ZoneInfo("UTC"))
+    px = None
+    out = []
+    for (o, h, l, c), ts in zip(rows, idx):
+        if ts > t0:
+            o = px
+            c = o - 3.0
+            h, l = max(o, c) + 1, min(o, c) - 1
+        out.append((o, h, l, c))
+        px = c
+    return out, idx
+
+
+def _frame_up_down():
+    rows, idx = [], []
+    for d in DAYS[:2]:
+        r, i = session(d)
+        rows += r
+        idx += i
+    r, i = _up_then_down(DAYS[2])
+    rows += r
+    idx += i
+    df = pd.DataFrame(rows, columns=["open", "high", "low", "close"], index=pd.DatetimeIndex(idx))
+    return list(bars_from_dataframe(add_modeled_spread(df, NAS), symbol="NAS100_USD"))
+
+
+def test_rejects_bad_exit_params():
+    with pytest.raises(ValueError):
+        OpeningRangeBreakout(exit="chandelier")
+    with pytest.raises(ValueError):
+        OpeningRangeBreakout(exit="ema")                      # needs an EMA period
+    with pytest.raises(ValueError):
+        OpeningRangeBreakout(exit="trail", trail_atr=0)
+
+
+def test_trailing_stop_only_tightens_and_sits_below_price():
+    s = OpeningRangeBreakout(atr_period=2, exit="trail", trail_atr=0.5)
+    state = StrategyState(equity=100_000)
+    stops, entry = [], None
+    for b in _frame_up_down():
+        state.push(b, s.max_history)
+        x = s.on_bar(b, state)
+        if x.is_entry:
+            entry = x
+            state.position = Position(side=Side.LONG, quantity=1.0, entry_price=b.close)
+        elif x.action is SignalAction.MODIFY:
+            assert x.stop_loss < b.close
+            stops.append(x.stop_loss)
+        elif x.action is SignalAction.EXIT:
+            state.position = Position()
+    assert entry is not None and stops
+    assert stops[0] > entry.stop_loss
+    assert all(b > a for a, b in zip(stops, stops[1:]))
+
+
+def test_trail_and_ema_exits_bank_the_morning_run_a_fixed_exit_gives_back():
+    got = {}
+    for name, kw in (("fixed", {}), ("trail", {"exit": "trail", "trail_atr": 0.5}), ("ema", {"exit": "ema", "ema": 12})):
+        res = run_backtest(OpeningRangeBreakout(atr_period=2, rr=100.0, **kw), _frame_up_down(), NAS)
+        assert len(res.trades) == 1
+        got[name] = res.trades[0]
+    assert got["fixed"].exit_ts.astimezone(NY).strftime("%H:%M") > "14:00"   # rides the fall back to its range stop
+    for name in ("trail", "ema"):
+        t = got[name]
+        assert "12:00" < t.exit_ts.astimezone(NY).strftime("%H:%M") < "13:00"
+        assert t.exit_price > got["fixed"].exit_price

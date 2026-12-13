@@ -32,6 +32,14 @@ short below it (the "first candle closes above the 12 EMA" rule from the
 quantlabs TikTok). Mode ``"ema"`` takes the direction from the EMA alone: long
 if the opening range closes above the EMA, short if below.
 
+Exit (``exit``): ``"fixed"`` keeps the stop and target set at entry.
+``"trail"`` also trails the stop ``trail_atr`` x ATR behind the best close
+since entry (it only ever tightens), the "trail the stop as momentum
+develops" rule from the quantlabs transcript. ``"ema"`` exits at the next
+open once a bar closes on the wrong side of the EMA (momentum gone); it needs
+``ema`` > 0. Both still close by the session close, and ``rr`` still caps
+the target (use a large ``rr`` to let the trail do the work).
+
 ``flip`` / ``seed``: as in the IFVG strategy, mirror the direction with that
 probability, for coin-flip baselines.
 """
@@ -60,6 +68,7 @@ class OpeningRangeBreakout(BaseStrategy):
         "tz": "America/New_York", "open_time": "09:30", "close_time": "16:00", "entry_cutoff": "12:00",
         "or_minutes": 5, "mode": "candle", "stop": "range", "atr_frac": 0.1, "min_stop_atr": 0.02,
         "rr": 10.0, "atr_period": 14, "ema": 0, "flip": 0.0, "seed": 0,
+        "exit": "fixed", "trail_atr": 0.25,
     }
 
     def validate_params(self) -> None:
@@ -68,6 +77,8 @@ class OpeningRangeBreakout(BaseStrategy):
             raise ValueError("mode must be candle, breakout, long or ema")
         if p["ema"] < 0 or (p["mode"] == "ema" and not p["ema"]):
             raise ValueError("ema must be >= 0, and > 0 in ema mode")
+        if p["exit"] not in ("fixed", "trail", "ema") or (p["exit"] == "ema" and not p["ema"]) or p["trail_atr"] <= 0:
+            raise ValueError("exit must be fixed, trail or ema (ema needs ema > 0); trail_atr > 0")
         if p["stop"] not in ("range", "atr"):
             raise ValueError("stop must be range or atr")
         if p["or_minutes"] <= 0 or p["rr"] <= 0 or p["atr_frac"] <= 0:
@@ -99,6 +110,8 @@ class OpeningRangeBreakout(BaseStrategy):
         self.or_open = self.or_hi = self.or_lo = self.or_close = None
         self.or_done = False
         self.traded = False
+        self.side = 0
+        self.best = self.cur_stop = None
 
     # ---------------------------------------------------------- helpers
     def _local(self, ts: datetime) -> datetime:
@@ -142,7 +155,7 @@ class OpeningRangeBreakout(BaseStrategy):
         if state.position.side is not Side.FLAT:
             if not in_session or bar_close_local >= c or self._last_bar(bar, c):
                 return Signal(SignalAction.EXIT, tag=self.name)
-            return Signal.hold()
+            return self._manage(bar, state)
         if not in_session or self.traded:
             return Signal.hold()
 
@@ -174,6 +187,21 @@ class OpeningRangeBreakout(BaseStrategy):
                 return self._enter(-1, bar)
         return Signal.hold()
 
+    def _manage(self, bar: Bar, state: StrategyState) -> Signal:
+        """Trailing stop / EMA exit while a trade is open (decided on the closed bar)."""
+        p = self.params
+        side = 1 if state.position.side is Side.LONG else -1
+        if p["exit"] == "ema" and self.ema_value is not None:
+            if (side > 0 and bar.close < self.ema_value) or (side < 0 and bar.close > self.ema_value):
+                return Signal(SignalAction.EXIT, tag=self.name)
+        if p["exit"] == "trail" and self.atr_value is not None:
+            self.best = bar.close if self.best is None else (max(self.best, bar.close) if side > 0 else min(self.best, bar.close))
+            new = self.best - side * p["trail_atr"] * self.atr_value
+            if self.cur_stop is None or (side > 0 and new > self.cur_stop) or (side < 0 and new < self.cur_stop):
+                self.cur_stop = new
+                return Signal(SignalAction.MODIFY, stop_loss=new, tag=self.name)
+        return Signal.hold()
+
     def _last_bar(self, bar: Bar, close: time) -> bool:
         """True on the bar that closes at the session close."""
         return bar.ts.astimezone(self.zone).time() == close
@@ -196,5 +224,6 @@ class OpeningRangeBreakout(BaseStrategy):
         if dist <= 0:
             return Signal.hold()
         self.traded = True
+        self.best, self.cur_stop = ref, ref - side * dist
         action = SignalAction.ENTER_LONG if side > 0 else SignalAction.ENTER_SHORT
         return Signal(action, stop_loss=ref - side * dist, take_profit=ref + side * p["rr"] * dist, tag=self.name)
