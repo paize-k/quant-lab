@@ -177,6 +177,9 @@ def run_base(name: str, tr: pd.DataFrame, seeds: int, rng, prog) -> List[str]:
         shuf.append(summary(tr, np.isfinite(sc) & (sc > fp["thr"]), scored, days))
     rec_sc = M.recent_scores(r, entry, exit_, fp["k"], warmup=WARMUP)
     rec = summary(tr, np.isfinite(rec_sc) & (rec_sc > fp["thr"]), scored, days)
+    # same neighbour search on the volatility ratio alone: does "pattern" memory beat a plain vol filter?
+    vol_sc = M.knn_scores(tr[["x4"]].to_numpy(), r, entry, exit_, fp["k"], warmup=WARMUP)
+    vol = summary(tr, np.isfinite(vol_sc) & (vol_sc > fp["thr"]), scored, days)
     prog.advance(1, f"{name}: baselines")
 
     def mean(lst):
@@ -198,6 +201,7 @@ def run_base(name: str, tr: pd.DataFrame, seeds: int, rng, prog) -> List[str]:
             "  " + line(f"Random skips, same rate ({seeds} seeds)", mean(rnd)) + f"; memory beat {beat_r * 100:.0f}%",
             "  " + line(f"Shuffled memory ({seeds} seeds)", mean(shuf)) + f"; memory beat {beat_s * 100:.0f}%",
             "  " + line(f"Last {fp['k']} trades only (no similarity)", rec),
+            "  " + line("Volatility-only memory (vol ratio feature alone)", vol),
             "WF picks: " + "; ".join(f"{a:%Y-%m}..{b:%Y-%m} {p}" for a, b, p in res["picks"]),
             "per variant:"]
     out += ["  " + line(lab, s) for lab, s in sorted(st.items(), key=lambda kv: -np.nan_to_num(kv[1]["sharpe"], nan=-9))]

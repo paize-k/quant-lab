@@ -7,7 +7,9 @@ The trading version of that is a k-nearest-neighbour filter:
 
     x_i      = feature vector of trade i, built from bars before its entry
     N_k(i)   = the k past trades j with the smallest |x_i - x_j|, among trades
-               that had already closed when trade i opened
+               whose exit time stamp is strictly earlier than trade i's entry
+               (bars are close-labelled, so a trade stopped out on its own
+               entry bar has exit == entry and must not count as known)
     score_i  = mean R of the trades in N_k(i)
     take trade i  if  score_i > threshold
 
@@ -52,7 +54,7 @@ def knn_scores(X: np.ndarray, r: np.ndarray, entry: np.ndarray, exit_: np.ndarra
     order = np.argsort(exit_, kind="stable")
     exits_sorted = exit_[order]
     for i in range(n):
-        known = order[:np.searchsorted(exits_sorted, entry[i], side="right")]
+        known = order[:np.searchsorted(exits_sorted, entry[i], side="left")]
         if len(known) < max(warmup, k):
             continue
         P, x = _z(X[known], X[i])
@@ -72,7 +74,7 @@ def recent_scores(r: np.ndarray, entry: np.ndarray, exit_: np.ndarray, k: int, w
     order = np.argsort(exit_, kind="stable")
     exits_sorted = exit_[order]
     for i in range(n):
-        m = np.searchsorted(exits_sorted, entry[i], side="right")
+        m = np.searchsorted(exits_sorted, entry[i], side="left")
         if m < max(warmup, k):
             continue
         out[i] = r[order[m - k:m]].mean()

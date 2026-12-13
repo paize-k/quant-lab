@@ -38,3 +38,15 @@ def test_recent_scores():
     entry = np.arange(100) * 10
     s = M.recent_scores(r, entry, entry + 5, k=5, warmup=20)
     assert s[60] == 1.0 and s[30] == -1.0 and np.isnan(s[10])
+
+
+def test_trade_stopped_on_its_entry_bar_does_not_see_itself():
+    # close-labelled bars: a stop hit inside the entry bar gives exit == entry
+    n = 120
+    r = np.where(np.arange(n) % 2 == 0, 1.0, -1.0)
+    entry = np.arange(n) * 10
+    exit_ = entry.copy()
+    s = M.knn_scores(np.zeros((n, 1)), r, entry, exit_, k=1, warmup=1)
+    assert np.isnan(s[0])
+    rec = M.recent_scores(r, entry, exit_, k=1, warmup=1)
+    assert (rec[1:] == r[:-1]).all()      # the previous trade, never the trade itself
