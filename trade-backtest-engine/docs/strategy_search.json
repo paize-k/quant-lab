@@ -607,7 +607,7 @@
     {
       "id": "orb-ema-close-trail",
       "name": "First 5-min candle vs 12 EMA, enter at its close, trailing stop (quantlabs, as actually spoken)",
-      "status": "queued",
+      "status": "testing",
       "source": "Praise's TikTok (thequantbuilder 7685663405004426529), transcript",
       "added": "2026-12-13",
       "tested": null,
@@ -622,17 +622,22 @@
     {
       "id": "smc-three",
       "name": "Liquidity sweep reversal, supply/demand zones, break and retest (3 beginner SMC setups)",
-      "status": "queued",
+      "status": "no_edge",
       "source": "Praise's TikTok (experttradingschool 7708352643701214484), transcript",
       "added": "2026-12-13",
-      "tested": null,
-      "data": "OANDA index CFD M5 / XAU M15",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100+SPX500 M5 bid/ask 8y; holdouts US30, DE30, XAU_USD M5",
       "why": "Three fully spoken rule sets (close-back-inside sweep, zone + engulfing/hammer, break then retest), 2R targets",
       "rank": null,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": -0.69,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.22,
+        "trades_per_week": 2.2
+      },
+      "note": "0/22 settings positive after costs; best (retest of a triple top, 3R) +0.07R at mid, -0.04R net; beat 80% of coin flips; 0/22 positive on Dow, DAX, gold",
+      "pr": 43,
+      "report": "docs/theory/strategy-smc-three.md"
     }
   ],
   "activity": [
@@ -985,6 +990,21 @@
       "ts": "2026-12-13T18:57:08Z",
       "id": "smc-three",
       "text": "Queued: Liquidity sweep reversal, supply/demand zones, break and retest (3 beginner SMC setups)"
+    },
+    {
+      "ts": "2026-12-13T19:28:55Z",
+      "id": "smc-three",
+      "text": "Started testing"
+    },
+    {
+      "ts": "2026-12-13T19:28:55Z",
+      "id": "orb-ema-close-trail",
+      "text": "Started testing"
+    },
+    {
+      "ts": "2026-12-13T19:28:56Z",
+      "id": "smc-three",
+      "text": "Result: no edge (WF Sharpe -0.69, DSR 0.00, PBO 0.22)"
     }
   ]
 }
