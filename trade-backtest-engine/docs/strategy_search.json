@@ -663,6 +663,21 @@
       "note": "0/16 settings positive after costs; best +0.077R at mid, 0.000R net, DD 46%; coin flip at the same crosses +0.060R mid; 2025 -4.2%, 2026 -0.1% (the reel's window); Dow/DAX Sharpe -1.07/-1.16",
       "pr": 43,
       "report": "docs/theory/strategy-vwap-ema9.md"
+    },
+    {
+      "id": "quarter-sequence",
+      "name": "Quarterly theory: Q2 sweeps Q1, trade Q3 distribution the other way, Q3+Q3 alignment",
+      "status": "testing",
+      "source": "Praise's TikTok (chronoscrt, quarter sequence / ICT enigma)",
+      "added": "2026-12-14",
+      "tested": null,
+      "data": "OANDA NAS100+SPX500 M5 8y; holdouts US30, DE30, XAU_USD M5",
+      "why": "Video explains quarter sequence (AMDX roles aligned across cycles); no rules given, so Daye's standard rules",
+      "rank": null,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1045,6 +1060,11 @@
       "ts": "2026-12-13T20:08:30Z",
       "id": "vwap-ema9-cross",
       "text": "Result: no edge (WF Sharpe -0.40, DSR 0.00, PBO 0.02)"
+    },
+    {
+      "ts": "2026-12-14T11:16:03Z",
+      "id": "quarter-sequence",
+      "text": "Added as testing: Quarterly theory: Q2 sweeps Q1, trade Q3 distribution the other way, Q3+Q3 alignment"
     }
   ]
 }
