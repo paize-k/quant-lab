@@ -667,17 +667,22 @@
     {
       "id": "quarter-sequence",
       "name": "Quarterly theory: Q2 sweeps Q1, trade Q3 distribution the other way, Q3+Q3 alignment",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Praise's TikTok (chronoscrt, quarter sequence / ICT enigma)",
       "added": "2026-12-14",
-      "tested": null,
+      "tested": "2026-12-14",
       "data": "OANDA NAS100+SPX500 M5 8y; holdouts US30, DE30, XAU_USD M5",
       "why": "Video explains quarter sequence (AMDX roles aligned across cycles); no rules given, so Daye's standard rules",
       "rank": null,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": -0.23,
+        "deflated_sharpe": 0.01,
+        "pbo": 0.45,
+        "trades_per_week": 1.2
+      },
+      "note": "15/24 settings positive after costs but WF -0.23, DSR 0.01. Best (day cycle, Wednesday only, exit 12:00): +0.27R net, t 1.9, beat 91% of shifted clocks and 97% of coin flips; Dow +0.01R, DAX -0.03R, gold +0.06R. A 30-min shifted clock did better.",
+      "pr": 43,
+      "report": "docs/theory/strategy-quarter-sequence.md"
     }
   ],
   "activity": [
@@ -1065,6 +1070,11 @@
       "ts": "2026-12-14T11:16:03Z",
       "id": "quarter-sequence",
       "text": "Added as testing: Quarterly theory: Q2 sweeps Q1, trade Q3 distribution the other way, Q3+Q3 alignment"
+    },
+    {
+      "ts": "2026-12-14T11:18:24Z",
+      "id": "quarter-sequence",
+      "text": "Result: no edge (WF Sharpe -0.23, DSR 0.01, PBO 0.45)"
     }
   ]
 }
