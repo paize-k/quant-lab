@@ -683,6 +683,21 @@
       "note": "15/24 settings positive after costs but WF -0.23, DSR 0.01. Best (day cycle, Wednesday only, exit 12:00): +0.27R net, t 1.9, beat 91% of shifted clocks and 97% of coin flips; Dow +0.01R, DAX -0.03R, gold +0.06R. A 30-min shifted clock did better.",
       "pr": 43,
       "report": "docs/theory/strategy-quarter-sequence.md"
+    },
+    {
+      "id": "powell-model",
+      "name": "Powell model (London sweep bias + NY CISD, trailing stop)",
+      "status": "testing",
+      "source": "ronin_ce TikTok photo post (leaked Powell notes)",
+      "added": "2026-12-15",
+      "tested": null,
+      "data": "OANDA 5-min index CFDs",
+      "why": "Praise sent it; one concrete ICT model in the notes",
+      "rank": null,
+      "metrics": {},
+      "note": "powell_lab.py on the PC",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1075,6 +1090,16 @@
       "ts": "2026-12-14T11:18:24Z",
       "id": "quarter-sequence",
       "text": "Result: no edge (WF Sharpe -0.23, DSR 0.01, PBO 0.45)"
+    },
+    {
+      "ts": "2026-12-15T23:44:46Z",
+      "id": "powell-model",
+      "text": "Queued: Powell model (London sweep bias + NY CISD, trailing stop)"
+    },
+    {
+      "ts": "2026-12-15T23:44:47Z",
+      "id": "powell-model",
+      "text": "Started testing: powell_lab.py on the PC"
     }
   ]
 }
