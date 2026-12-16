@@ -703,6 +703,21 @@
       "note": "5/24 net positive (swing stops); last pick +0.027R t0.6; bias ~ spread; SMT worse; Dow/DAX/gold lose",
       "pr": 43,
       "report": "reports/powell.txt"
+    },
+    {
+      "id": "adaptive-candle",
+      "name": "Adaptive candle: green big body, long upper wick, no lower wick -> buy, exit 1h (EUR/USD H1)",
+      "status": "testing",
+      "source": "tradebydata TikTok (Orquin-Serrano 2020, Mathematics)",
+      "added": "2026-12-16",
+      "tested": null,
+      "data": "OANDA EUR/USD + 6 majors H1",
+      "why": "Praise sent it; cites a paper, claims +$2,800 on 900 trades 2015-2026",
+      "rank": null,
+      "metrics": {},
+      "note": "candle_lab.py on the PC",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1110,6 +1125,16 @@
       "ts": "2026-12-16T00:03:15Z",
       "id": "powell-model",
       "text": "Result: no edge (WF Sharpe -1.07, DSR 0.00, PBO 0.01)"
+    },
+    {
+      "ts": "2026-12-16T15:55:34Z",
+      "id": "adaptive-candle",
+      "text": "Queued: Adaptive candle: green big body, long upper wick, no lower wick -> buy, exit 1h (EUR/USD H1)"
+    },
+    {
+      "ts": "2026-12-16T15:55:34Z",
+      "id": "adaptive-candle",
+      "text": "Started testing: candle_lab.py on the PC"
     }
   ]
 }
