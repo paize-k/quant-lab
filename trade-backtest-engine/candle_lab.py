@@ -147,6 +147,7 @@ def main(argv=None) -> int:
                 f"pattern beats {np.mean([x['sharpe'] < s['sharpe'] for x in rs]) * 100:.0f}%"]
         prog.advance(3, "baselines")
     out.append("")
+    out += [f"{i}: no H1 data, skipped" for i in HOLDOUTS if i not in hold]
     for i, d in hold.items():
         hc = cal_of(d)
         hs = {}

@@ -707,17 +707,22 @@
     {
       "id": "adaptive-candle",
       "name": "Adaptive candle: green big body, long upper wick, no lower wick -> buy, exit 1h (EUR/USD H1)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "tradebydata TikTok (Orquin-Serrano 2020, Mathematics)",
       "added": "2026-12-16",
-      "tested": null,
+      "tested": "2026-12-16",
       "data": "OANDA EUR/USD + 6 majors H1",
       "why": "Praise sent it; cites a paper, claims +$2,800 on 900 trades 2015-2026",
       "rank": null,
-      "metrics": {},
-      "note": "candle_lab.py on the PC",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": -0.77,
+        "deflated_sharpe": 0.01,
+        "pbo": 0.89,
+        "trades_per_week": 1.0
+      },
+      "note": "0/27 net positive; video rule +1.03 bps mid, -0.30 net; beats same-hour random 30/30 but below spread; other majors lose",
+      "pr": 43,
+      "report": "reports/candle.txt"
     }
   ],
   "activity": [
@@ -1135,6 +1140,11 @@
       "ts": "2026-12-16T15:55:34Z",
       "id": "adaptive-candle",
       "text": "Started testing: candle_lab.py on the PC"
+    },
+    {
+      "ts": "2026-12-16T15:57:28Z",
+      "id": "adaptive-candle",
+      "text": "Result: no edge (WF Sharpe -0.77, DSR 0.01, PBO 0.89)"
     }
   ]
 }
