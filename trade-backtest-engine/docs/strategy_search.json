@@ -687,17 +687,22 @@
     {
       "id": "powell-model",
       "name": "Powell model (London sweep bias + NY CISD, trailing stop)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "ronin_ce TikTok photo post (leaked Powell notes)",
       "added": "2026-12-15",
-      "tested": null,
+      "tested": "2026-12-16",
       "data": "OANDA 5-min index CFDs",
       "why": "Praise sent it; one concrete ICT model in the notes",
       "rank": null,
-      "metrics": {},
-      "note": "powell_lab.py on the PC",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": -1.07,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.01,
+        "trades_per_week": 2.6
+      },
+      "note": "5/24 net positive (swing stops); last pick +0.027R t0.6; bias ~ spread; SMT worse; Dow/DAX/gold lose",
+      "pr": 43,
+      "report": "reports/powell.txt"
     }
   ],
   "activity": [
@@ -1100,6 +1105,11 @@
       "ts": "2026-12-15T23:44:47Z",
       "id": "powell-model",
       "text": "Started testing: powell_lab.py on the PC"
+    },
+    {
+      "ts": "2026-12-16T00:03:15Z",
+      "id": "powell-model",
+      "text": "Result: no edge (WF Sharpe -1.07, DSR 0.00, PBO 0.01)"
     }
   ]
 }
