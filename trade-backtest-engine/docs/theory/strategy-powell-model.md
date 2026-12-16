@@ -12,8 +12,8 @@ after the spread. The version walk-forward ended on made +0.027R a trade
 are too tight for the spread: every fixed-stop version lost after costs.
 
 Code: `src/quant_lab/forex/powell.py` (rules and simulator), `powell_lab.py`
-(the test), `tests/forex/test_powell.py` (6 tests). Runtime on Praise's PC:
-about 20 minutes. Output: `reports/powell.txt`.
+(the test), `tests/forex/test_powell.py` (6 tests). Ran on Praise's PC.
+Output: `reports/powell.txt`.
 
 ---
 
