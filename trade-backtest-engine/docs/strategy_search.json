@@ -510,6 +510,219 @@
         "bot": "run_forex_bot.py --strategy gold",
         "pr": 41
       }
+    },
+    {
+      "id": "gold-rsi-std",
+      "name": "Gold RSI + rising STD momentum (1-15 min)",
+      "status": "no_edge",
+      "source": "Praise's own hand-traded gold setup (Alpha Direct)",
+      "added": "2026-12-07",
+      "tested": "2026-12-07",
+      "data": "OANDA XAU_USD M1/M5/M15 bid/ask",
+      "why": "RSI(14) crossing 60-70 with rising rolling STD = buy, mirror = sell; Praise trades it by hand on a prop account, so test it with real spreads and Alpha's $25 per-asset daily limit",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -3.84,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.0,
+        "trades_per_week": 9.7
+      },
+      "note": "0/18 settings profitable after the spread; best +0.007R at mid; no better than random bars or RSI without the STD filter; spread costs 0.17-0.65R per trade with 1-ATR stops; -$59 to -$75/month at 0.03 lots",
+      "pr": 43,
+      "report": "reports/rsi_std.html"
+    },
+    {
+      "id": "trade-memory",
+      "name": "Trade memory: k-nearest past trades filter (ORB, gold RSI)",
+      "status": "no_edge",
+      "source": "Praise's TikTok (Jesse Rutkowski, AI trader with vector-embedding memory, 13 Dec)",
+      "added": "2026-12-13",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100/SPX500 M5 + XAU_USD M15 bid/ask, Dec 2018-Dec 2026",
+      "why": "Before each trade, find the most similar past trades (direction-signed momentum, range position, volatility, time) and only take it if they made money. Tested as a filter on ORB (small edge) and gold RSI (no edge) against random skips and shuffled memory.",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.1,
+        "deflated_sharpe": 0.94,
+        "pbo": 0.42
+      },
+      "note": "Filter on ORB and gold RSI+STD. ORB: WF 0.10 vs 0.65 taking every trade; gold WF -0.71, DSR 0.00. Gaps below random-walk level.",
+      "pr": 43,
+      "report": "docs/theory/strategy-trade-memory.md"
+    },
+    {
+      "id": "gold-overnight-breakout",
+      "name": "Gold overnight-range breakout (12 exact rules)",
+      "status": "weak",
+      "source": "Praise's TikTok (quantlabs: viewer's gold strategy)",
+      "added": "2026-12-13",
+      "tested": "2026-12-13",
+      "data": "OANDA XAU_USD M5 bid/ask 2018-2026; holdout NAS100/SPX500 M5",
+      "why": "Video claims it beat 1,000 random traders in 2024-2026 but lost 17.9R in 2023",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.15,
+        "deflated_sharpe": 0.35,
+        "pbo": 0.42,
+        "trades_per_week": 0.3
+      },
+      "note": "Exact rules +0.03R/trade (t 0.24), -10.9R 2019-23, +14.5R 2024-26; no better than random; loses on NAS/SPX. Not tradeable.",
+      "pr": 43,
+      "report": "docs/theory/strategy-gold-overnight-breakout.md"
+    },
+    {
+      "id": "congress-copy",
+      "name": "Copy Congress members' disclosed stock trades",
+      "status": "weak",
+      "source": "Praise's TikTok (Alex Carter, Claude as an AI trader)",
+      "added": "2026-12-13",
+      "tested": "2026-12-13",
+      "data": "capitolstockwatch.com 2026 filings + Yahoo daily prices",
+      "why": "Video shows an AI agent copying a politician's disclosed trades on a paper account",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.38,
+        "deflated_sharpe": 0.45,
+        "pbo": 0.85
+      },
+      "note": "Video's version -0.10% vs SPY per copy; no better than random stocks same dates; 1 year of filings only.",
+      "pr": 43,
+      "report": "docs/theory/strategy-congress-copy.md"
+    },
+    {
+      "id": "youtube-tutorial-bot",
+      "name": "AI tool that turns YouTube trading tutorials into strategies",
+      "status": "blocked",
+      "source": "Praise's TikTok (benkimball.ai)",
+      "added": "2026-12-13",
+      "tested": null,
+      "data": "",
+      "why": "Queued after congress-copy; need to see which strategy it actually produces",
+      "rank": null,
+      "metrics": {},
+      "note": "Not a strategy: the video shows a tool that turns YouTube tutorials into reusable Claude skills. Needs a specific trading tutorial to test.",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "orb-ema-close-trail",
+      "name": "First 5-min candle vs 12 EMA, enter at its close, trailing stop (quantlabs, as actually spoken)",
+      "status": "weak",
+      "source": "Praise's TikTok (thequantbuilder 7685663405004426529), transcript",
+      "added": "2026-12-13",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100+SPX500 M5 bid/ask 8y; holdouts US30, DE30 M5",
+      "why": "Transcript shows entry at the first candle's close with a trailing stop, not the breakout + fixed target we tested in orb-ema-filter",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 1.0,
+        "deflated_sharpe": 0.82,
+        "pbo": 0.23,
+        "trades_per_week": 8.4
+      },
+      "note": "Promising on the numbers, but always-long with the same exit made +0.122R vs +0.128R a trade; trailing adds nothing over a fixed 10R target; Dow -0.03 and DAX -0.30 Sharpe; 73% drawdown",
+      "pr": 43,
+      "report": "docs/theory/strategy-orb-ema-trail.md"
+    },
+    {
+      "id": "smc-three",
+      "name": "Liquidity sweep reversal, supply/demand zones, break and retest (3 beginner SMC setups)",
+      "status": "no_edge",
+      "source": "Praise's TikTok (experttradingschool 7708352643701214484), transcript",
+      "added": "2026-12-13",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100+SPX500 M5 bid/ask 8y; holdouts US30, DE30, XAU_USD M5",
+      "why": "Three fully spoken rule sets (close-back-inside sweep, zone + engulfing/hammer, break then retest), 2R targets",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.69,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.22,
+        "trades_per_week": 2.2
+      },
+      "note": "0/22 settings positive after costs; best (retest of a triple top, 3R) +0.07R at mid, -0.04R net; beat 80% of coin flips; 0/22 positive on Dow, DAX, gold",
+      "pr": 43,
+      "report": "docs/theory/strategy-smc-three.md"
+    },
+    {
+      "id": "vwap-ema9-cross",
+      "name": "EMA9 crosses session VWAP (OHLC4): long above, short below, out on a break of EMA9",
+      "status": "no_edge",
+      "source": "Praise's Instagram reel (algo.jan automating austin.daytrades)",
+      "added": "2026-12-13",
+      "tested": "2026-12-13",
+      "data": "OANDA NAS100+SPX500 M5 8y; holdouts US30, DE30",
+      "why": "Reel claims MES 3m 2025-26: +200%, PF 2.17, Sharpe 1.8, 174 trades",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.4,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.02,
+        "trades_per_week": 9.1
+      },
+      "note": "0/16 settings positive after costs; best +0.077R at mid, 0.000R net, DD 46%; coin flip at the same crosses +0.060R mid; 2025 -4.2%, 2026 -0.1% (the reel's window); Dow/DAX Sharpe -1.07/-1.16",
+      "pr": 43,
+      "report": "docs/theory/strategy-vwap-ema9.md"
+    },
+    {
+      "id": "quarter-sequence",
+      "name": "Quarterly theory: Q2 sweeps Q1, trade Q3 distribution the other way, Q3+Q3 alignment",
+      "status": "no_edge",
+      "source": "Praise's TikTok (chronoscrt, quarter sequence / ICT enigma)",
+      "added": "2026-12-14",
+      "tested": "2026-12-14",
+      "data": "OANDA NAS100+SPX500 M5 8y; holdouts US30, DE30, XAU_USD M5",
+      "why": "Video explains quarter sequence (AMDX roles aligned across cycles); no rules given, so Daye's standard rules",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.23,
+        "deflated_sharpe": 0.01,
+        "pbo": 0.45,
+        "trades_per_week": 1.2
+      },
+      "note": "15/24 settings positive after costs but WF -0.23, DSR 0.01. Best (day cycle, Wednesday only, exit 12:00): +0.27R net, t 1.9, beat 91% of shifted clocks and 97% of coin flips; Dow +0.01R, DAX -0.03R, gold +0.06R. A 30-min shifted clock did better.",
+      "pr": 43,
+      "report": "docs/theory/strategy-quarter-sequence.md"
+    },
+    {
+      "id": "powell-model",
+      "name": "Powell model (London sweep bias + NY CISD, trailing stop)",
+      "status": "no_edge",
+      "source": "ronin_ce TikTok photo post (leaked Powell notes)",
+      "added": "2026-12-15",
+      "tested": "2026-12-16",
+      "data": "OANDA 5-min index CFDs",
+      "why": "Praise sent it; one concrete ICT model in the notes",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -1.07,
+        "deflated_sharpe": 0.0,
+        "pbo": 0.01,
+        "trades_per_week": 2.6
+      },
+      "note": "5/24 net positive (swing stops); last pick +0.027R t0.6; bias ~ spread; SMT worse; Dow/DAX/gold lose",
+      "pr": 43,
+      "report": "reports/powell.txt"
+    },
+    {
+      "id": "adaptive-candle",
+      "name": "Adaptive candle: green big body, long upper wick, no lower wick -> buy, exit 1h (EUR/USD H1)",
+      "status": "no_edge",
+      "source": "tradebydata TikTok (Orquin-Serrano 2020, Mathematics)",
+      "added": "2026-12-16",
+      "tested": "2026-12-16",
+      "data": "OANDA EUR/USD + 6 majors H1",
+      "why": "Praise sent it; cites a paper, claims +$2,800 on 900 trades 2015-2026",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.77,
+        "deflated_sharpe": 0.01,
+        "pbo": 0.89,
+        "trades_per_week": 1.0
+      },
+      "note": "0/27 net positive; video rule +1.03 bps mid, -0.30 net; beats same-hour random 30/30 but below spread; other majors lose",
+      "pr": 43,
+      "report": "reports/candle.txt"
     }
   ],
   "activity": [
@@ -787,6 +1000,151 @@
       "ts": "2026-12-07T07:44:33Z",
       "id": "gold-session",
       "text": "Paper forward test started: window=london, atr_stop=1.5, rr=3.0, ema=100 on XAU_USD"
+    },
+    {
+      "ts": "2026-12-07T08:16:55Z",
+      "id": "gold-rsi-std",
+      "text": "Queued: Gold RSI + rising STD momentum (1-15 min)"
+    },
+    {
+      "ts": "2026-12-07T08:16:55Z",
+      "id": "gold-rsi-std",
+      "text": "Started testing: 18 settings (level 60/65/70 x STD 20/50 x 1/5/15 min), 1 ATR stop, 1.5R"
+    },
+    {
+      "ts": "2026-12-07T19:55:01Z",
+      "id": "gold-rsi-std",
+      "text": "Result: no edge (WF Sharpe -3.84, DSR 0.00, PBO 0.00)"
+    },
+    {
+      "ts": "2026-12-07T19:55:38Z",
+      "id": "gold-rsi-std",
+      "text": "Result: no edge (WF Sharpe -3.84, DSR 0.00, PBO 0.00)"
+    },
+    {
+      "ts": "2026-12-13T07:44:54Z",
+      "id": "trade-memory",
+      "text": "Queued: Trade memory: k-nearest past trades filter (ORB, gold RSI)"
+    },
+    {
+      "ts": "2026-12-13T07:44:54Z",
+      "id": "trade-memory",
+      "text": "Started testing: 12 variants per strategy: k 10/25/50 x threshold 0/0.1R x features"
+    },
+    {
+      "ts": "2026-12-13T07:55:39Z",
+      "id": "trade-memory",
+      "text": "Result: no edge (WF Sharpe +0.10, DSR 0.94, PBO 0.42)"
+    },
+    {
+      "ts": "2026-12-13T08:39:18Z",
+      "id": "gold-overnight-breakout",
+      "text": "Added as testing: Gold overnight-range breakout (12 exact rules)"
+    },
+    {
+      "ts": "2026-12-13T08:41:04Z",
+      "id": "gold-overnight-breakout",
+      "text": "Result: weak (WF Sharpe +0.15, DSR 0.35, PBO 0.42)"
+    },
+    {
+      "ts": "2026-12-13T09:59:42Z",
+      "id": "congress-copy",
+      "text": "Added as testing: Copy Congress members' disclosed stock trades"
+    },
+    {
+      "ts": "2026-12-13T09:59:42Z",
+      "id": "youtube-tutorial-bot",
+      "text": "Queued: AI tool that turns YouTube trading tutorials into strategies"
+    },
+    {
+      "ts": "2026-12-13T10:02:45Z",
+      "id": "congress-copy",
+      "text": "Result: weak (WF Sharpe +0.38, DSR 0.45, PBO 0.85)"
+    },
+    {
+      "ts": "2026-12-13T10:03:16Z",
+      "id": "youtube-tutorial-bot",
+      "text": "Blocked: Not a strategy: the video shows a tool that turns YouTube tutorials into reusable Claude skills. Needs a specific trading tutorial to test."
+    },
+    {
+      "ts": "2026-12-13T18:57:08Z",
+      "id": "orb-ema-close-trail",
+      "text": "Queued: First 5-min candle vs 12 EMA, enter at its close, trailing stop (quantlabs, as actually spoken)"
+    },
+    {
+      "ts": "2026-12-13T18:57:08Z",
+      "id": "smc-three",
+      "text": "Queued: Liquidity sweep reversal, supply/demand zones, break and retest (3 beginner SMC setups)"
+    },
+    {
+      "ts": "2026-12-13T19:28:55Z",
+      "id": "smc-three",
+      "text": "Started testing"
+    },
+    {
+      "ts": "2026-12-13T19:28:55Z",
+      "id": "orb-ema-close-trail",
+      "text": "Started testing"
+    },
+    {
+      "ts": "2026-12-13T19:28:56Z",
+      "id": "smc-three",
+      "text": "Result: no edge (WF Sharpe -0.69, DSR 0.00, PBO 0.22)"
+    },
+    {
+      "ts": "2026-12-13T19:44:35Z",
+      "id": "orb-ema-close-trail",
+      "text": "Result: weak (WF Sharpe +1.00, DSR 0.82, PBO 0.23)"
+    },
+    {
+      "ts": "2026-12-13T19:50:53Z",
+      "id": "vwap-ema9-cross",
+      "text": "Added as testing: EMA9 crosses session VWAP (OHLC4): long above, short below, out on a break of EMA9"
+    },
+    {
+      "ts": "2026-12-13T20:08:30Z",
+      "id": "vwap-ema9-cross",
+      "text": "Result: no edge (WF Sharpe -0.40, DSR 0.00, PBO 0.02)"
+    },
+    {
+      "ts": "2026-12-14T11:16:03Z",
+      "id": "quarter-sequence",
+      "text": "Added as testing: Quarterly theory: Q2 sweeps Q1, trade Q3 distribution the other way, Q3+Q3 alignment"
+    },
+    {
+      "ts": "2026-12-14T11:18:24Z",
+      "id": "quarter-sequence",
+      "text": "Result: no edge (WF Sharpe -0.23, DSR 0.01, PBO 0.45)"
+    },
+    {
+      "ts": "2026-12-15T23:44:46Z",
+      "id": "powell-model",
+      "text": "Queued: Powell model (London sweep bias + NY CISD, trailing stop)"
+    },
+    {
+      "ts": "2026-12-15T23:44:47Z",
+      "id": "powell-model",
+      "text": "Started testing: powell_lab.py on the PC"
+    },
+    {
+      "ts": "2026-12-16T00:03:15Z",
+      "id": "powell-model",
+      "text": "Result: no edge (WF Sharpe -1.07, DSR 0.00, PBO 0.01)"
+    },
+    {
+      "ts": "2026-12-16T15:55:34Z",
+      "id": "adaptive-candle",
+      "text": "Queued: Adaptive candle: green big body, long upper wick, no lower wick -> buy, exit 1h (EUR/USD H1)"
+    },
+    {
+      "ts": "2026-12-16T15:55:34Z",
+      "id": "adaptive-candle",
+      "text": "Started testing: candle_lab.py on the PC"
+    },
+    {
+      "ts": "2026-12-16T15:57:28Z",
+      "id": "adaptive-candle",
+      "text": "Result: no edge (WF Sharpe -0.77, DSR 0.01, PBO 0.89)"
     }
   ]
 }
