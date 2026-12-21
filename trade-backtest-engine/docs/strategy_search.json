@@ -305,7 +305,7 @@
     {
       "id": "multi-asset-trend",
       "name": "Multi-asset trend (indices, metals, oil, bonds)",
-      "status": "queued",
+      "status": "testing",
       "source": "Hurst, Ooi & Pedersen",
       "added": "2026-12-03",
       "tested": null,
@@ -313,7 +313,7 @@
       "why": "Trend works better across asset classes than inside FX",
       "rank": 7,
       "metrics": {},
-      "note": "",
+      "note": "lab written (multi_trend_lab.py), random-walk check passed; waiting for 20y daily data",
       "pr": null,
       "report": null
     },
@@ -1205,6 +1205,11 @@
       "ts": "2026-12-21T15:19:08Z",
       "id": "intraday-momentum",
       "text": "Started testing: lab written, random-walk check passed (Weak/No edge on noise); running on the PC"
+    },
+    {
+      "ts": "2026-12-21T15:23:48Z",
+      "id": "multi-asset-trend",
+      "text": "Started testing: lab written (multi_trend_lab.py), random-walk check passed; waiting for 20y daily data"
     }
   ]
 }
