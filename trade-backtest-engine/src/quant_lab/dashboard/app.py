@@ -226,6 +226,27 @@ def open_pnl_kpi(t: dict, label: str = "Open P&L", small: bool = False) -> str:
     return T.kpi(label, money(t["pnl"], True), note, T.signed_class(t["pnl"]), small=small)
 
 
+DB_BARS = {"forex_state.db": "M15", "forex_donchian.db": "H4", "forex_orb.db": "M5", "forex_gold.db": "H1",
+           "forex_ibs.db": "M5"}
+BAR_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "H1": 3600, "H4": 4 * 3600}
+
+
+def health(s: dict, db: str = "") -> tuple:
+    """(badge style, text) for how alive a bot looks, judged by its last event.
+    The bots write one line per closed bar, so silence for three bars
+    usually means the process or the PC stopped (or the market is shut:
+    weekends show as quiet too, which is true)."""
+    if s["state"] == "halted":
+        return "danger", "Halted"
+    if s["state"] not in D.ACTIVE_STATES:
+        return "neutral", "Stopped"
+    if s["last"] is None:
+        return "neutral", "No events"
+    quiet = (datetime.now(timezone.utc) - s["last"]).total_seconds()
+    limit = 3 * BAR_SECONDS.get(DB_BARS.get(db, ""), 4 * 3600)     # three missed bars
+    return ("success", "Live") if quiet <= limit else ("warning", f"Quiet {ago(s['last'])[:-4]}")
+
+
 def closed_badge(s: dict, db_name: str) -> str:
     """Badge + note for an order OANDA has closed but the bot hasn't booked.
     A live bot books it itself when its next bar closes (up to an hour for
@@ -576,27 +597,6 @@ def overview_rows() -> list:
                          "pos": D.position_label(o), "halted": s["state"] == "halted",
                          "locked": s["kv"].get("lock_reason")})
     return rows
-
-
-DB_BARS = {"forex_state.db": "M15", "forex_donchian.db": "H4", "forex_orb.db": "M5", "forex_gold.db": "H1",
-           "forex_ibs.db": "M5"}
-BAR_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "H1": 3600, "H4": 4 * 3600}
-
-
-def health(s: dict, db: str = "") -> tuple:
-    """(badge style, text) for how alive a bot looks, judged by its last event.
-    The bots write one line per closed bar, so silence for three bars
-    usually means the process or the PC stopped (or the market is shut:
-    weekends show as quiet too, which is true)."""
-    if s["state"] == "halted":
-        return "danger", "Halted"
-    if s["state"] not in D.ACTIVE_STATES:
-        return "neutral", "Stopped"
-    if s["last"] is None:
-        return "neutral", "No events"
-    quiet = (datetime.now(timezone.utc) - s["last"]).total_seconds()
-    limit = 3 * BAR_SECONDS.get(DB_BARS.get(db, ""), 4 * 3600)     # three missed bars
-    return ("success", "Live") if quiet <= limit else ("warning", f"Quiet {ago(s['last'])[:-4]}")
 
 
 def collector_card() -> None:
