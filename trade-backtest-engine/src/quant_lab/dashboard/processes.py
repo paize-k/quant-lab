@@ -37,7 +37,7 @@ LAUNCH = Path(__file__).with_name("launch.py")
 RUNS_FILE = "dashboard_runs.json"
 
 # Must match STRATEGIES in run_forex_bot.py / run_futures_bot.py (a test checks).
-FOREX_STRATEGIES = ("asian", "breakout", "donchian", "gold", "hybrid", "orb", "pullback")
+FOREX_STRATEGIES = ("asian", "breakout", "donchian", "gold", "hybrid", "ibs", "orb", "pullback")
 FUTURES_STRATEGIES = ("hybrid", "orb", "trend", "vwap")
 FOREX_BROKERS = ("paper", "oanda")
 FUTURES_BROKERS = ("paper", "ib", "rithmic")
@@ -52,9 +52,9 @@ FOREX_DBS = {("oanda", "oanda"): "forex_state.db", ("paper", "oanda"): "forex_pa
 # the ORB paper bot's two index CFDs and the gold bot. Must match run_forex_bot.py (tested).
 DONCHIAN_PAIRS = "EUR_USD,GBP_USD,AUD_USD,USD_JPY,USD_CHF,USD_CAD,EUR_JPY"
 ORB_PAIRS = "NAS100_USD,SPX500_USD"
-STRATEGY_PAIRS = {"donchian": DONCHIAN_PAIRS, "orb": ORB_PAIRS, "gold": "XAU_USD"}
-STRATEGY_GRANULARITY = {"donchian": "H4", "orb": "M5", "gold": "H1"}
-OWN_DB = ("donchian", "orb", "gold")
+STRATEGY_PAIRS = {"donchian": DONCHIAN_PAIRS, "orb": ORB_PAIRS, "gold": "XAU_USD", "ibs": ORB_PAIRS}
+STRATEGY_GRANULARITY = {"donchian": "H4", "orb": "M5", "gold": "H1", "ibs": "M5"}
+OWN_DB = ("donchian", "orb", "gold", "ibs")
 
 
 def forex_default_db(strategy: str, broker: str, data: str) -> str:

@@ -52,6 +52,17 @@ OANDA practice sub-account (OANDA_GOLD_ACCOUNT_ID in .env):
 
 No proven edge (see reports/gold_session.html and docs/theory/gold-paper-bot.md).
 
+IBS mean reversion paper bot on the Nasdaq 100 and S&P 500 CFDs (the anomaly
+lab's best result, 21 Dec 2026): at 15:55 New York, buy if the index sits in
+the bottom 10% of today's cash-session range and above its 200-day average;
+sell at 15:55 on the first day it closes in the top 30%, or after 3 nights.
+It reuses the stopped EUR/USD hybrid bot's OANDA practice account
+(OANDA_ACCOUNT_ID) but keeps its own database (forex_ibs.db):
+
+    python run_forex_bot.py --strategy ibs --broker oanda
+
+See docs/theory/ibs-paper-bot.md.
+
 State is kept per mode so results never mix: forex_state.db (OANDA practice),
 forex_live.db (OANDA live), forex_paper.db (paper on live OANDA prices) and
 forex_synthetic.db (synthetic replays); donchian uses forex_donchian*.db
@@ -89,6 +100,7 @@ from quant_lab.forex.strategies import (  # noqa: E402
     AsianRangeReversion, DonchianTrend, ForexHybrid, LondonNYBreakout, MTFTrendPullback,
 )
 from quant_lab.forex.strategies.gold_session import GoldSessionBreakout  # noqa: E402
+from quant_lab.forex.strategies.ibs import IBSMeanReversion  # noqa: E402
 from quant_lab.forex.strategies.orb import OpeningRangeBreakout  # noqa: E402
 
 # Where each mode keeps its state, and the tag written on its orders and trades.
@@ -101,7 +113,7 @@ MODES = {  # (broker, data, live) -> (database, source)
 
 STRATEGIES = {"hybrid": ForexHybrid, "breakout": LondonNYBreakout, "pullback": MTFTrendPullback,
               "asian": AsianRangeReversion, "donchian": DonchianTrend, "orb": OpeningRangeBreakout,
-              "gold": GoldSessionBreakout}
+              "gold": GoldSessionBreakout, "ibs": IBSMeanReversion}
 # Settings per strategy when the bot runs it. Donchian: the setting walk-forward
 # picked last in macro_lab.py (55-bar 4H breakout, 3 ATR stop). ORB: the
 # setting walk-forward picked last in orb_lab.py ("or15 breakout range rr2"),
@@ -111,21 +123,25 @@ ORB_FROZEN = {"or_minutes": 15, "mode": "breakout", "stop": "range", "rr": 2.0}
 # Gold: the setting walk-forward picked last in gold_session_lab.py, frozen on
 # 6 Dec 2026 for the paper forward test. Same rule: don't re-tune it mid-test.
 GOLD_FROZEN = {"window": "london", "atr_stop": 1.5, "rr": 3.0, "ema": 100}
+# IBS: the setting walk-forward picked last in anomaly_lab.py family 2b
+# ("ibs < 0.1, max 3d, above 200d MA", decided at 15:55), frozen 21 Dec 2026.
+IBS_FROZEN = {"entry": 0.1, "exit": 0.7, "max_days": 3, "ma": 200}
 BOT_PARAMS = {"donchian": {"entry_channel": 55, "atr_stop": 3.0, "signal_minutes": 240},
-              "orb": ORB_FROZEN, "gold": GOLD_FROZEN}
+              "orb": ORB_FROZEN, "gold": GOLD_FROZEN, "ibs": IBS_FROZEN}
 # Per-strategy defaults: (granularity, warm-up bars, macro filters, account id env var).
 # ORB warm-up: 5000 five-minute candles (OANDA's maximum per request) is about
 # 17 trading days, enough for the 14-session ATR behind the minimum stop.
 DEFAULTS = {"donchian": ("H4", 600, "carry,dxy,cot,events", "OANDA_DONCHIAN_ACCOUNT_ID"),
             "orb": ("M5", 5000, "none", "OANDA_ORB_ACCOUNT_ID"),
-            "gold": ("H1", 500, "none", "OANDA_GOLD_ACCOUNT_ID")}
+            "gold": ("H1", 500, "none", "OANDA_GOLD_ACCOUNT_ID"),
+            "ibs": ("M5", 5000, "none", "OANDA_ACCOUNT_ID")}   # the stopped hybrid bot's account
 FALLBACK = ("M15", 500, "none", "OANDA_ACCOUNT_ID")
-DEFAULT_PAIRS = {"orb": "NAS100_USD,SPX500_USD", "gold": "XAU_USD"}
+DEFAULT_PAIRS = {"orb": "NAS100_USD,SPX500_USD", "gold": "XAU_USD", "ibs": "NAS100_USD,SPX500_USD"}
 # ORB's session times are New York's (09:30-16:00), so only US index CFDs fit.
 # US30 is allowed but failed the backtest; the forward test is Nasdaq + S&P.
 ORB_INSTRUMENTS = ("NAS100_USD", "SPX500_USD", "US30_USD")
 GOLD_INSTRUMENTS = ("XAU_USD",)   # the setting was picked on gold only
-OWN_DB = ("donchian", "orb", "gold")   # strategies with their own state files
+OWN_DB = ("donchian", "orb", "gold", "ibs")   # strategies with their own state files
 
 
 def default_db(strategy: str, mode_db: str) -> str:
@@ -185,6 +201,12 @@ def main(argv=None) -> int:
         if a.granularity != "M5":
             print("orb was tested on 5-minute candles; use --granularity M5.", file=sys.stderr)
             return 2
+    if a.strategy == "ibs":
+        bad = [s for s in a.pairs.upper().split(",") if s.strip() and s.strip() not in ORB_INSTRUMENTS]
+        if bad or a.granularity != "M5":
+            print(f"ibs trades the New York cash session on 5-minute candles: {', '.join(ORB_INSTRUMENTS)} "
+                  f"with --granularity M5.", file=sys.stderr)
+            return 2
     if a.strategy == "gold":
         bad = [s for s in a.pairs.upper().split(",") if s.strip() and s.strip() not in GOLD_INSTRUMENTS]
         if bad:
@@ -234,6 +256,8 @@ def main(argv=None) -> int:
         if "pair" in strat_cls.default_params:
             params["pair"] = sym
         strat = strat_cls(**params)
+        if hasattr(strat, "seed_daily") and client is not None:
+            seed_daily(strat, client, sym)
         macro = None
         if macro_names:
             from quant_lab.forex.macro import MacroFiltered
@@ -307,6 +331,25 @@ def main(argv=None) -> int:
               f"state {bot.fsm.state.value}", file=sys.stderr)
     print(f"database {a.db}", file=sys.stderr)
     return 0
+
+
+def seed_daily(strat, client, sym: str, count: int = 300) -> None:
+    """Past daily candles (OANDA's default 17:00 New York alignment) for
+    strategies that need a long daily history (IBS's 200-day average)."""
+    from zoneinfo import ZoneInfo
+    from quant_lab.forex.data.oanda import candles_from_oanda
+    try:
+        data = client.request("GET", f"/v3/instruments/{sym}/candles",
+                              params={"price": "M", "granularity": "D", "count": count})
+        df = candles_from_oanda(data)
+    except Exception as e:  # a missing seed only delays the first trade
+        print(f"{sym}: no daily history ({e}); the 200-day average fills in from live sessions", file=sys.stderr)
+        return
+    ny = ZoneInfo("America/New_York")
+    rows = [((ts - pd.Timedelta(seconds=1)).tz_convert(ny).date(), r["high"], r["low"], r["close"])
+            for ts, r in df.iterrows()]
+    strat.seed_daily(rows)
+    print(f"{sym}: seeded {len(rows)} daily closes", file=sys.stderr)
 
 
 def _macro_block(store, notifier, details) -> None:

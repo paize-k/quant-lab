@@ -260,62 +260,82 @@
     {
       "id": "index-mean-reversion",
       "name": "Index short-term mean reversion (IBS / RSI(2))",
-      "status": "queued",
+      "status": "weak",
       "source": "Connors; Pagonidis (2014)",
       "added": "2026-12-03",
-      "tested": null,
-      "data": "OANDA index CFD daily",
+      "tested": "2026-12-21",
+      "data": "OANDA M5 NAS100/SPX500 2018-2026",
       "why": "Long record on US indices",
-      "rank": 4,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 1.47,
+        "deflated_sharpe": 0.96,
+        "pbo": 0.52,
+        "trades_per_week": 0.6,
+        "net_return_pct_yr": 17.5
+      },
+      "note": "Decided at 15:55: all 16 settings positive, beats 30/30 random dates, spread x2 1.29, US30 0.80 but DAX 0.00. Paper bot built (--strategy ibs); starts after merge.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "turn-of-month",
       "name": "Turn-of-month and overnight drift in indices",
-      "status": "queued",
+      "status": "promising",
       "source": "Lakonishok & Smidt (1988); McConnell & Xu (2008)",
       "added": "2026-12-03",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA index CFD H1/D",
       "why": "Documented seasonal effects",
-      "rank": 5,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.35,
+        "deflated_sharpe": 0.53,
+        "pbo": 0.48
+      },
+      "note": "Barely beats always long (0.31) over 20 yrs.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "vol-managed-index",
       "name": "Volatility-managed index exposure",
-      "status": "queued",
+      "status": "weak",
       "source": "Moreira & Muir (2017)",
       "added": "2026-12-03",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA index CFD + gold daily",
       "why": "Our gold result points the same way",
-      "rank": 6,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.65,
+        "deflated_sharpe": 0.98,
+        "pbo": 0.78
+      },
+      "note": "Same Sharpe as buy-and-hold at equal exposure; smaller DD.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "multi-asset-trend",
       "name": "Multi-asset trend (indices, metals, oil, bonds)",
-      "status": "queued",
+      "status": "no_edge",
       "source": "Hurst, Ooi & Pedersen",
       "added": "2026-12-03",
-      "tested": null,
-      "data": "OANDA CFDs daily",
+      "tested": "2026-12-21",
+      "data": "OANDA daily 2006-2026, 55 CFDs",
       "why": "Trend works better across asset classes than inside FX",
-      "rank": 7,
-      "metrics": {},
-      "note": "",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.16,
+        "deflated_sharpe": 0.03,
+        "pbo": 0.23,
+        "trades_per_week": 24.0,
+        "net_return_pct_yr": -1.6
+      },
+      "note": "Rerun with OANDA's real funding (futures-based CFDs not double-charged): still 0/20; +0.37 at 0% markup.",
+      "pr": 45,
+      "report": "reports/multi_asset_trend.txt"
     },
     {
       "id": "footprint-absorption",
@@ -723,6 +743,114 @@
       "note": "0/27 net positive; video rule +1.03 bps mid, -0.30 net; beats same-hour random 30/30 but below spread; other majors lose",
       "pr": 43,
       "report": "reports/candle.txt"
+    },
+    {
+      "id": "gold-news",
+      "name": "Gold around US news (CPI, NFP, PCE, FOMC): follow or fade the first move, enter 5+ min after",
+      "status": "no_edge",
+      "source": "Praise's idea",
+      "added": "2026-12-21",
+      "tested": "2026-12-21",
+      "data": "OANDA XAU/USD 1-min bid/ask",
+      "why": "Praise asked; Alpha bans trading within 5 min of news",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.57,
+        "deflated_sharpe": 0.06,
+        "pbo": 0.68,
+        "trades_per_week": 0.9
+      },
+      "note": "11/72 net positive; pick fade FOMC 60m +3.8 bps t0.5 (2022 only); 08:30 fade +1.4 bps mid below ~2 bps spread",
+      "pr": 45,
+      "report": "reports/gold_news.txt"
+    },
+    {
+      "id": "intraday-momentum",
+      "name": "Market intraday momentum (last half hour follows the first) + overnight gap fade",
+      "status": "no_edge",
+      "source": "Gao, Han, Li & Zhou 2018 (JFE); Baltussen et al. 2021 (JFE); Lou, Polk & Skouras 2019 (JFE)",
+      "added": "2026-12-21",
+      "tested": "2026-12-21",
+      "data": "OANDA M5 NAS100/SPX500 2018-2026, holdouts US30/DE30",
+      "why": "peer-reviewed, decades of US data, intraday fits Alpha (no weekend holds)",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.66,
+        "deflated_sharpe": 0.24,
+        "pbo": 0.6,
+        "trades_per_week": 9.5
+      },
+      "note": "Paper rule (first 30m) loses even at mid; best (prior half hour) +0.8 bps mid, +0.1 net, only 2020-22. Gap fade WF -0.28, DSR 0.07, below always long. Futures only.",
+      "pr": 45,
+      "report": "reports/intraday_momentum.txt"
+    },
+    {
+      "id": "fx-carry-20y",
+      "name": "FX carry on 20 years of daily data (G8)",
+      "status": "weak",
+      "source": "Lustig, Roussanov & Verdelhan 2011; Brunnermeier, Nagel & Pedersen 2008",
+      "added": "2026-12-21",
+      "tested": "2026-12-21",
+      "data": "OANDA daily 2006-2026, BIS rates from 2004",
+      "why": "earlier carry test only had 2014+",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.22,
+        "deflated_sharpe": 0.62,
+        "pbo": 0.63
+      },
+      "note": "Beats random rankings; small after 1% fee; 2008 -17%.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
+    },
+    {
+      "id": "pre-fomc-drift",
+      "name": "Pre-FOMC drift (24h before the statement)",
+      "status": "weak",
+      "source": "Lucca & Moench 2015 (JF); Kurov et al. 2021",
+      "added": "2026-12-21",
+      "tested": "2026-12-21",
+      "data": "OANDA M5 2018-2026",
+      "why": "peer-reviewed, few trades, Alpha-compatible exit",
+      "rank": null,
+      "metrics": {},
+      "note": "NAS100 +32 bps t 2.5, SPX +19 t 2.2; 2022-heavy; 8/yr.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
+    },
+    {
+      "id": "anomaly-combos",
+      "name": "Portfolio of trend, carry, turn of month and vol-managed",
+      "status": "weak",
+      "source": "diversification across documented premia",
+      "added": "2026-12-21",
+      "tested": "2026-12-21",
+      "data": "OANDA daily 2006-2026",
+      "why": "Praise: try combos of what we have",
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.08,
+        "deflated_sharpe": 0.63,
+        "pbo": 0.01
+      },
+      "note": "No mix beats its best piece.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
+    },
+    {
+      "id": "volume-zone-ob",
+      "name": "Biggest-volume 15m candle zone, 1m break-retest-break, order-block entry (macroliamfx)",
+      "status": "queued",
+      "source": "TikTok @macroliamfx https://vm.tiktok.com/ZN8VabF61/",
+      "added": "2026-12-21",
+      "tested": null,
+      "data": "OANDA M15 + M1 (tick volume)",
+      "why": "fully stated entry rules; no target given; close cousin of IFVG/OTE/SMC tests (all no edge)",
+      "rank": 16,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1145,6 +1273,146 @@
       "ts": "2026-12-16T15:57:28Z",
       "id": "adaptive-candle",
       "text": "Result: no edge (WF Sharpe -0.77, DSR 0.01, PBO 0.89)"
+    },
+    {
+      "ts": "2026-12-21T13:56:53Z",
+      "id": "gold-news",
+      "text": "Queued: Gold around US news (CPI, NFP, PCE, FOMC): follow or fade the first move, enter 5+ min after"
+    },
+    {
+      "ts": "2026-12-21T13:56:53Z",
+      "id": "gold-news",
+      "text": "Started testing: news_lab.py on the PC"
+    },
+    {
+      "ts": "2026-12-21T13:58:54Z",
+      "id": "gold-news",
+      "text": "Result: no edge (WF Sharpe -0.57, DSR 0.06, PBO 0.68)"
+    },
+    {
+      "ts": "2026-12-21T15:19:08Z",
+      "id": "intraday-momentum",
+      "text": "Queued: Market intraday momentum (last half hour follows the first) + overnight gap fade"
+    },
+    {
+      "ts": "2026-12-21T15:19:08Z",
+      "id": "intraday-momentum",
+      "text": "Started testing: lab written, random-walk check passed (Weak/No edge on noise); running on the PC"
+    },
+    {
+      "ts": "2026-12-21T15:23:48Z",
+      "id": "multi-asset-trend",
+      "text": "Started testing: lab written (multi_trend_lab.py), random-walk check passed; waiting for 20y daily data"
+    },
+    {
+      "ts": "2026-12-21T15:25:50Z",
+      "id": "intraday-momentum",
+      "text": "Result: no edge (WF Sharpe -0.66, DSR 0.24, PBO 0.60)"
+    },
+    {
+      "ts": "2026-12-21T15:26:36Z",
+      "id": "multi-asset-trend",
+      "text": "Result: no edge (WF Sharpe -0.14, DSR 0.03, PBO 0.22)"
+    },
+    {
+      "ts": "2026-12-21T15:26:36Z",
+      "id": "intraday-momentum",
+      "text": "Result: no edge (WF Sharpe -0.66, DSR 0.24, PBO 0.60)"
+    },
+    {
+      "ts": "2026-12-21T19:32:52Z",
+      "id": "index-mean-reversion",
+      "text": "Started testing: anomaly_lab.py family 2"
+    },
+    {
+      "ts": "2026-12-21T19:32:52Z",
+      "id": "turn-of-month",
+      "text": "Started testing: anomaly_lab.py family 1"
+    },
+    {
+      "ts": "2026-12-21T19:32:52Z",
+      "id": "vol-managed-index",
+      "text": "Started testing: anomaly_lab.py family 3"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "fx-carry-20y",
+      "text": "Queued: FX carry on 20 years of daily data (G8)"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "fx-carry-20y",
+      "text": "Started testing: anomaly_lab.py family 4"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "pre-fomc-drift",
+      "text": "Queued: Pre-FOMC drift (24h before the statement)"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "pre-fomc-drift",
+      "text": "Started testing: anomaly_lab.py family 5"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "anomaly-combos",
+      "text": "Queued: Portfolio of trend, carry, turn of month and vol-managed"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "anomaly-combos",
+      "text": "Started testing: anomaly_lab.py family 6"
+    },
+    {
+      "ts": "2026-12-21T19:35:42Z",
+      "id": "volume-zone-ob",
+      "text": "Queued: Biggest-volume 15m candle zone, 1m break-retest-break, order-block entry (macroliamfx)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "index-mean-reversion",
+      "text": "Result: weak (WF Sharpe +1.47, DSR 0.96, PBO 0.52)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "turn-of-month",
+      "text": "Result: promising (WF Sharpe +0.35, DSR 0.53, PBO 0.48)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "vol-managed-index",
+      "text": "Result: weak (WF Sharpe +0.65, DSR 0.98, PBO 0.78)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "fx-carry-20y",
+      "text": "Result: weak (WF Sharpe +0.22, DSR 0.62, PBO 0.63)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "pre-fomc-drift",
+      "text": "Result: weak"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "anomaly-combos",
+      "text": "Result: weak (WF Sharpe +0.08, DSR 0.63, PBO 0.01)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "multi-asset-trend",
+      "text": "Result: no edge (WF Sharpe -0.16, DSR 0.03, PBO 0.23)"
+    },
+    {
+      "ts": "2026-12-21T19:55:23Z",
+      "id": "index-mean-reversion",
+      "text": "Started testing: paper bot built (run_forex_bot.py --strategy ibs), waiting for merge and start"
+    },
+    {
+      "ts": "2026-12-21T19:55:23Z",
+      "id": "index-mean-reversion",
+      "text": "Result: weak (WF Sharpe +1.47, DSR 0.96, PBO 0.52)"
     }
   ]
 }

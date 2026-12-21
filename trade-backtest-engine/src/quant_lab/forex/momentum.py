@@ -36,7 +36,7 @@ import numpy as np
 import pandas as pd
 
 RATES_CSV = Path(__file__).resolve().parent / "data" / "policy_rates_bis.csv"
-AREA_CCY = {"US": "USD", "XM": "EUR", "GB": "GBP", "JP": "JPY", "CH": "CHF", "CA": "CAD", "AU": "AUD", "NZ": "NZD"}
+AREA_CCY = {"US": "USD", "XM": "EUR", "GB": "GBP", "JP": "JPY", "CH": "CHF", "CA": "CAD", "AU": "AUD", "NZ": "NZD", "HK": "HKD"}
 
 TRADING_DAYS = 260
 # currency -> (pair that trades it against USD, +1 if the currency is the base)
