@@ -54,3 +54,25 @@ def test_fx_carry_longs_high_rates():
     assert last["NZD_USD"] > 0 and last["GBP_USD"] > 0        # long NZD, GBP
     assert last["USD_JPY"] > 0 and last["USD_CHF"] > 0        # short JPY, CHF = long USD_JPY, USD_CHF
     assert last["EUR_USD"] == 0
+
+
+def test_session_bars_and_early_decision():
+    # one NY session (09:30-16:00 = 14:30-21:00 UTC in January): flat 100,
+    # range 95-105 during the day, last 5-minute bar jumps the close to 104
+    idx = pd.date_range("2024-01-08 14:35", periods=78, freq="5min", tz="UTC")
+    c = np.full(78, 100.0)
+    c[-1] = 104.0
+    df = pd.DataFrame({"open": c, "high": c, "low": c, "close": c}, index=idx)
+    df.iloc[10, df.columns.get_loc("high")] = 105.0
+    df.iloc[20, df.columns.get_loc("low")] = 95.0
+    for k in ("open", "high", "low", "close"):
+        df[f"bid_{k}"], df[f"ask_{k}"] = df[k] - 0.01, df[k] + 0.01
+    b = A.session_bars(df, "SPX500_USD")
+    assert len(b) == 1
+    row = b.iloc[0]
+    assert row["close"] == 104.0 and row["d_close"] == 100.0
+    assert row["high"] == 105.0 and row["d_low"] == 95.0
+    # IBS at the close 0.9, at 15:55 0.5: neither below 0.2
+    late = A.mean_reversion_weight(b, "ibs", entry=0.6, exit_=0.95, early=False)
+    early = A.mean_reversion_weight(b, "ibs", entry=0.6, exit_=0.95, early=True)
+    assert late.iloc[0] == 0 and early.iloc[0] == 1

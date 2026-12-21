@@ -57,6 +57,11 @@ def session_bars(df: pd.DataFrame, inst: str, minutes: int = 5) -> pd.DataFrame:
     out = pd.DataFrame({"open": g["open"].first(), "high": g["high"].max(), "low": g["low"].min(),
                         "close": g["close"].last(), "bid_close": g["bid_close"].last(),
                         "ask_close": g["ask_close"].last()})
+    # the same bar as seen 5 minutes before the close, for rules that must
+    # decide before they trade at the close
+    early = x[last_m < c - minutes]
+    ge = early.groupby("day")
+    out["d_high"], out["d_low"], out["d_close"] = ge["high"].max(), ge["low"].min(), ge["close"].last()
     # keep only days whose last bar is the one ending at the cash close
     ends = pd.Series(last_m, index=x["day"]).groupby(level=0).max()
     out = out[ends.reindex(out.index) == c - minutes]
@@ -112,15 +117,30 @@ def rsi(close: pd.Series, n: int = 2) -> pd.Series:
 
 
 def mean_reversion_weight(bars: pd.DataFrame, rule: str = "ibs", entry: float = 0.2, exit_: float = 0.7,
-                          max_days: int = 5, ma_filter: bool = False) -> pd.Series:
+                          max_days: int = 5, ma_filter: bool = False, early: bool = False) -> pd.Series:
     """Long-only. ``rule`` ibs: enter when IBS < entry, exit when IBS > exit_.
     rsi: enter when RSI(2) < entry, exit when RSI(2) > exit_. Exit after
-    ``max_days`` regardless. All decided at the close."""
-    rng = (bars["high"] - bars["low"]).replace(0, np.nan)
-    x = ((bars["close"] - bars["low"]) / rng).to_numpy() if rule == "ibs" else rsi(bars["close"]).to_numpy()
+    ``max_days`` regardless. Decided at the close, or with ``early`` on the
+    bar as it stood 5 minutes before the close (``d_*`` columns from
+    ``session_bars``), so the order can actually be placed at the close."""
+    if early:
+        hi, lo = bars["d_high"], bars["d_low"]
+        cl = bars["d_close"]
+    else:
+        hi, lo, cl = bars["high"], bars["low"], bars["close"]
+    rng = (hi - lo).replace(0, np.nan)
+    if rule == "ibs":
+        x = ((cl - lo) / rng).to_numpy()
+    elif early:
+        # RSI(2) of the real closes up to yesterday plus today's 15:55 price
+        x = np.array([rsi(pd.concat([bars["close"].iloc[max(0, i - 30):i], cl.iloc[i:i + 1]])).iloc[-1]
+                      for i in range(len(bars))])
+    else:
+        x = rsi(cl).to_numpy()
     ok = np.ones(len(bars), bool)
     if ma_filter:
-        ok = (bars["close"] > bars["close"].rolling(200, min_periods=200).mean()).to_numpy()
+        ma = bars["close"].rolling(200, min_periods=200).mean()
+        ok = ((cl > ma.shift(1)) if early else (bars["close"] > ma)).to_numpy()
     w = np.zeros(len(bars))
     held = 0
     for i in range(len(bars)):

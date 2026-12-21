@@ -180,12 +180,12 @@ def main(argv=None) -> int:
         if (dd / f"{s}_M5.csv").exists():
             sess[s] = A.session_bars(load_candles(s, "M5", dd), s)
     if {"NAS100_USD", "SPX500_USD"} <= set(sess):
-        def mr(s, rule, ent, mx, ma, shift=0):
+        def mr(s, rule, ent, mx, ma, shift=0, early=False, spread_x=1.0):
             b = sess[s]
-            w = A.mean_reversion_weight(b, rule, ent, 0.7 if rule == "ibs" else 70, mx, ma)
+            w = A.mean_reversion_weight(b, rule, ent, 0.7 if rule == "ibs" else 70, mx, ma, early)
             if shift:
                 w = pd.Series(np.roll(w.to_numpy(), shift), index=w.index)
-            hs = (b["ask_close"] - b["bid_close"]) / b["close"] / 2
+            hs = (b["ask_close"] - b["bid_close"]) / b["close"] / 2 * spread_x
             f = A.index_funding(pd.DatetimeIndex(b.index).tz_localize("UTC"), s)
             f.index = b.index
             return A.hold_returns(b["close"], hs, w, f), w
@@ -216,6 +216,21 @@ def main(argv=None) -> int:
                 out.append("    holdout " + line(s, mr(s, *v)[0]))
         best_any = {k: ann_sharpe(t) for k, t in trials.items()}
         out.append("  every setting: " + "; ".join(f"{k} {x:+.2f}" for k, x in sorted(best_any.items(), key=lambda z: -z[1])))
+        # 2b: decide on the 15:55 bar, trade at the 16:00 close (no peeking at the price you fill at)
+        trials_e = {k: eq_weight({s: mr(s, *v, early=True)[0] for s in ("NAS100_USD", "SPX500_USD")}) for k, v in grid.items()}
+        fam, frozen_e = run_family("2b. IBS / RSI(2), decided at 15:55, filled at the 16:00 close", trials_e, out)
+        ve = grid[frozen_e]
+        out.append("  " + line("same, spread x2", eq_weight({s: mr(s, *ve, early=True, spread_x=2.0)[0] for s in ("NAS100_USD", "SPX500_USD")})))
+        rs = [ann_sharpe(eq_weight({s: mr(s, *ve, shift=int(rng.integers(20, len(sess[s]) - 20)), early=True)[0]
+                                    for s in ("NAS100_USD", "SPX500_USD")})) for _ in range(a.seeds)]
+        out.append(f"  same positions shifted to random dates ({a.seeds} seeds): mean Sharpe {np.mean(rs):+.2f} "
+                   f"(5-95% {np.percentile(rs, 5):+.2f} to {np.percentile(rs, 95):+.2f}); rule beats {np.mean(np.array(rs) < ann_sharpe(trials_e[frozen_e])) * 100:.0f}%")
+        for s in ("NAS100_USD", "SPX500_USD", "US30_USD", "DE30_EUR"):
+            if s in sess:
+                rr_, ww_ = mr(s, *ve, early=True)
+                out.append(f"    {'holdout ' if s in ('US30_USD', 'DE30_EUR') else ''}" + line(s, rr_) + f", {int((ww_.diff() > 0).sum())} trades")
+        out.append("  every setting: " + "; ".join(f"{k} {ann_sharpe(t):+.2f}" for k, t in sorted(trials_e.items(), key=lambda z: -ann_sharpe(z[1]))))
+        ibs_fixed = eq_weight({s: mr(s, "ibs", 0.2, 10, False, early=True)[0] for s in ("NAS100_USD", "SPX500_USD")})
     prog.advance(25, "ibs")
 
     # ------------------------------------------------- 3. vol-managed
@@ -303,6 +318,7 @@ def main(argv=None) -> int:
     prog.advance(10, "fomc")
 
     # ------------------------------------------------------- 6. combos
+    ibs_comp = locals().get("ibs_fixed")
     comp = {
         "trend": T.book(P, "blend", 21)[0],
         "carry": A.fx_book(fx_close, half, A.fx_carry_weights(fx_close, rates, 2, 21, 0), rates),
@@ -324,6 +340,23 @@ def main(argv=None) -> int:
             mixes[" + ".join(sub)] = (df[list(sub)] * wts).sum(axis=1).fillna(0.0)
     fam, frozen = run_family("6. Combinations (inverse-vol weights, trailing year)", mixes, out)
     out.append("  every mix: " + "; ".join(f"{k} {ann_sharpe(v):+.2f}" for k, v in sorted(mixes.items(), key=lambda z: -ann_sharpe(z[1]))))
+    if ibs_comp is not None:
+        # IBS (fixed textbook setting: IBS < 0.2, out above 0.7 or after 10 days, decided at 15:55) with the others, 2019+
+        ib = ibs_comp.copy()
+        ib.index = pd.DatetimeIndex(ib.index).tz_localize("UTC") + pd.Timedelta(days=1)   # session day -> 00:00 UTC label
+        d2 = pd.concat([df, ib.rename("IBS")], axis=1).fillna(0.0)
+        d2 = d2.loc[d2["IBS"].ne(0).cumsum() > 0]
+        d2 = d2.loc[: ib.index[-1]]
+        inv2 = 1 / d2.rolling(252, min_periods=126).std().shift(1)
+        out += ["", f"-- with IBS ({d2.index[0]:%Y-%m} to {d2.index[-1]:%Y-%m}, IBS fixed at < 0.2 / 10 days, decided at 15:55)",
+                "  correlations with IBS: " + ", ".join(f"{k} {d2['IBS'].corr(d2[k]):+.2f}" for k in comp)]
+        mixes2 = {}
+        for sub in (["IBS"], ["IBS", "vol-managed"], ["IBS", "carry"], ["IBS", "turn of month"], ["IBS", "carry", "vol-managed"],
+                    ["IBS", "carry", "turn of month", "vol-managed"], ["vol-managed"]):
+            wts = inv2[sub].div(inv2[sub].sum(axis=1), axis=0)
+            mixes2[" + ".join(sub)] = (d2[sub] * wts).sum(axis=1).fillna(0.0)
+        for k, v in mixes2.items():
+            out.append("  " + line(k, v.loc[v.ne(0).cumsum() > 0]))
     prog.advance(15, "combos")
     prog.finish()
 
