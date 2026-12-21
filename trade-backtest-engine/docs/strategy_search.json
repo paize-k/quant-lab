@@ -274,7 +274,7 @@
         "trades_per_week": 0.6,
         "net_return_pct_yr": 17.5
       },
-      "note": "Decided at 15:55: all 16 settings positive, beats 30/30 random dates, spread x2 1.29, US30 0.80 but DAX 0.00. Paper trade next (needs Praise's OK).",
+      "note": "Decided at 15:55: all 16 settings positive, beats 30/30 random dates, spread x2 1.29, US30 0.80 but DAX 0.00. Paper bot built (--strategy ibs); starts after merge.",
       "pr": 45,
       "report": "reports/anomalies.txt"
     },
@@ -1403,6 +1403,16 @@
       "ts": "2026-12-21T19:42:06Z",
       "id": "multi-asset-trend",
       "text": "Result: no edge (WF Sharpe -0.16, DSR 0.03, PBO 0.23)"
+    },
+    {
+      "ts": "2026-12-21T19:55:23Z",
+      "id": "index-mean-reversion",
+      "text": "Started testing: paper bot built (run_forex_bot.py --strategy ibs), waiting for merge and start"
+    },
+    {
+      "ts": "2026-12-21T19:55:23Z",
+      "id": "index-mean-reversion",
+      "text": "Result: weak (WF Sharpe +1.47, DSR 0.96, PBO 0.52)"
     }
   ]
 }

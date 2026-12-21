@@ -486,6 +486,7 @@ with tab_mon:
 # ================================================================ overview (phone first)
 DB_LABELS = {"forex_state.db": "EUR/USD hybrid", "forex_donchian.db": "Donchian trend",
              "forex_orb.db": "ORB Nasdaq + S&P", "forex_gold.db": "Gold breakout",
+             "forex_ibs.db": "IBS Nasdaq + S&P",
              "futures_state.db": "Futures"}
 
 
@@ -506,7 +507,8 @@ def overview_rows() -> list:
     return rows
 
 
-DB_BARS = {"forex_state.db": "M15", "forex_donchian.db": "H4", "forex_orb.db": "M5", "forex_gold.db": "H1"}
+DB_BARS = {"forex_state.db": "M15", "forex_donchian.db": "H4", "forex_orb.db": "M5", "forex_gold.db": "H1",
+           "forex_ibs.db": "M5"}
 BAR_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "H1": 3600, "H4": 4 * 3600}
 
 
@@ -739,7 +741,11 @@ if not READ_ONLY:   # the phone view never starts, stops or changes anything
                 st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_GOLD_ACCOUNT_ID` "
                         "(set it in .env). At most one trade a day, entered 03:00-08:00 New York, always "
                         "flat by 16:00. No proven edge: it exists to send copyable alerts.")
-            elif fx_strat in ("orb", "gold") and data == "synthetic":
+            elif broker == "oanda" and fx_strat == "ibs":
+                st.info("Sends real orders to your OANDA **practice** account `OANDA_ACCOUNT_ID` (the old "
+                        "EUR/USD hybrid bot's; stop that bot first). Decides at 15:55 New York and trades in "
+                        "the last 5 minutes; holds up to 3 nights. Leave it running over 15:55-16:00.")
+            elif fx_strat in ("orb", "gold", "ibs") and data == "synthetic":
                 st.caption("Synthetic data is FX-shaped, so prices look odd for an index; it only checks "
                            "the plumbing. Use live OANDA prices for a real paper run.")
             elif broker == "oanda":
@@ -777,9 +783,10 @@ if not READ_ONLY:   # the phone view never starts, stops or changes anything
             k1, k2 = st.columns(2)
             kind = k1.radio("Bot", ["forex (OANDA practice)", "forex Donchian (OANDA practice)",
                                     "forex ORB (OANDA practice)", "forex gold (OANDA practice)",
+                                    "forex IBS (OANDA practice)",
                                     "futures (IB Gateway)"], key="k_kind")
             k_strat = ("donchian" if "Donchian" in kind else "orb" if "ORB" in kind
-                       else "gold" if "gold" in kind else "hybrid")
+                       else "gold" if "gold" in kind else "ibs" if "IBS" in kind else "hybrid")
             k_def = STRATEGY_PAIRS.get(k_strat, "EUR_USD") if kind.startswith("forex") else "MES"
             target = k2.text_input("Pairs / symbol", k_def, key=f"k_sym_{kind}")
             confirm = st.text_input("Type KILL to confirm", key="k_confirm")
