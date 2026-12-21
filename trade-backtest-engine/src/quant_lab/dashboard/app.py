@@ -38,6 +38,7 @@ import streamlit as st
 from quant_lab.dashboard import auth as A
 from quant_lab.dashboard import data as D
 from quant_lab.dashboard import memecoin as MC
+from quant_lab.dashboard import unrealised as U
 from quant_lab.dashboard import theme as T
 from quant_lab.core.live.repair import describe as describe_repair, repair as repair_db
 from quant_lab.research import lab_progress as LP
@@ -153,6 +154,9 @@ COLS = {
     "signal": st.column_config.TextColumn("Signal"), "state": st.column_config.TextColumn("Bot state"),
     "regime": st.column_config.TextColumn("Regime"), "reason": st.column_config.TextColumn("Reason", width="medium"),
     "family": st.column_config.TextColumn("Filter"),
+    "open_pnl": st.column_config.NumberColumn("Open P&L", format="%+,.2f",
+                                              help="Unrealised: what the trade would make if closed now"),
+    "pnl_source": st.column_config.TextColumn("P&L from"),
 }
 
 
@@ -184,6 +188,48 @@ def bot_status(db: Path, bot: str, runs) -> dict:
     else:
         where = ("Not running", P["muted"])
     return {"kv": kv, "state": state, "last": last, "where": where, "here": here}
+
+
+@st.cache_data(ttl=15, show_spinner=False)
+def broker_open_pnl(db_name: str):
+    """OANDA's unrealised P&L per bot order on the account behind ``db_name``,
+    or None if there are no credentials or OANDA can't be reached. Cached
+    15 s so the auto-refresh doesn't hammer the API."""
+    cred = U.credentials(db_name)
+    if not cred:
+        return None
+    try:
+        return U.oanda_open_pnl(**cred)
+    except Exception:          # network, auth, anything: fall back to the estimate
+        return None
+
+
+def with_open_pnl(db: Path, bot: str, opens: pd.DataFrame) -> pd.DataFrame:
+    """The bot's filled trades with ``open_pnl`` (OANDA's figure, else the
+    last-bar estimate) and ``pnl_source``."""
+    h = D.held(opens)
+    if h.empty:
+        return U.attach(h, None, {})
+    at_broker = any(D.source_group(x) != D.VIEW_PAPER for x in h.get("source", []))
+    b = D.bars(db, bot, limit=20)
+    last = float(b["close"].iloc[-1]) if not b.empty and pd.notna(b["close"].iloc[-1]) else None
+    return U.attach(h, broker_open_pnl(db.name) if at_broker else None, U.estimate(h, last))
+
+
+def open_pnl_kpi(t: dict, label: str = "Open P&L", small: bool = False) -> str:
+    """KPI tile for unrealised P&L; 'est.' when any part is a last-bar estimate."""
+    if not t.get("n"):
+        return T.kpi(label, money(0.0), "nothing open", small=small)
+    if t["pnl"] is None:
+        return T.kpi(label, "–", "no price yet", small=small)
+    note = "estimate, last bar" if t["estimated"] else "live, from OANDA"
+    return T.kpi(label, money(t["pnl"], True), note, T.signed_class(t["pnl"]), small=small)
+
+
+def sum_open(ts: list) -> dict:
+    vals = [t["pnl"] for t in ts if t["pnl"] is not None]
+    return {"pnl": sum(vals) if vals else None, "estimated": any(t["estimated"] for t in ts),
+            "n": sum(t.get("n", 0) for t in ts)}
 
 
 # ================================================================ sidebar
@@ -222,7 +268,7 @@ else:
 
 
 # ================================================================ monitor
-def bot_card(bot: str, s: dict, m: dict, opens: pd.DataFrame) -> None:
+def bot_card(bot: str, s: dict, m: dict, opens: pd.DataFrame, open_t: dict) -> None:
     """The badge shows what the bot holds (from its orders), never only the
     bot's own state flag; if the two disagree the card says so."""
     kv = s["kv"]
@@ -238,6 +284,7 @@ def bot_card(bot: str, s: dict, m: dict, opens: pd.DataFrame) -> None:
              + T.kpi("Today", money(m["today_pnl"], True), cls=T.signed_class(m["today_pnl"]), small=True)
              + T.kpi("Closed trades", f"{m['trades']}", "win rate " + ("–" if m["win_rate"] is None else f"{m['win_rate']:.0%}"), small=True)
              + T.kpi("Open trades", f"{pos['n']}", f"last bar {local(kv.get('last_bar_ts'), TZ)[:12]}", small=True)
+             + (open_pnl_kpi(open_t, small=True) if pos["n"] else "")
              + "</div>")
         why = D.state_mismatch(s["state"], opens)
         if why:
@@ -335,10 +382,13 @@ def monitor() -> None:
         return
     runs = manager().runs()
     statuses, trades, opens = {}, {}, {}
+    pnl_open, open_tot = {}, {}
     for bot in bots:
         statuses[bot] = bot_status(DB, bot, runs)
         trades[bot] = D.in_view(D.trades(DB, bot), VIEW)
         opens[bot] = D.in_view(D.open_positions(DB, bot), VIEW)
+        pnl_open[bot] = with_open_pnl(DB, bot, opens[bot])
+        open_tot[bot] = U.total(pnl_open[bot])
 
     # ---- header + portfolio strip: one dominant number
     all_t = pd.concat([t for t in trades.values() if not t.empty]) if any(not t.empty for t in trades.values()) else trades[bots[0]]
@@ -350,7 +400,7 @@ def monitor() -> None:
          f'<div class="ql-row"><div class="ql-title">Monitor</div>'
          f'<div class="ql-meta">Updated {datetime.now().strftime("%H:%M:%S")}</div></div>')
     with st.container(key="card_portfolio"):
-        c = st.columns([3, 2, 2, 2, 2])
+        c = st.columns([3, 2, 2, 2, 2, 2])
         c[0].html(T.kpi("Net P&L, all bots", money(tot["net_pnl"], True), f"after {money(tot['fees'])} fees",
                         T.signed_class(tot["net_pnl"]), hero=True))
         c[1].html(T.kpi("Today", money(tot["today_pnl"], True), "since the trading day began",
@@ -360,6 +410,7 @@ def monitor() -> None:
         c[3].html(T.kpi("Profit factor", "–" if tot["profit_factor"] is None else f"{tot['profit_factor']:.2f}",
                         "wins ÷ losses, >1 makes money"))
         c[4].html(T.kpi("Open positions", f"{n_open}", f"across {len(bots)} bot{'s' if len(bots) != 1 else ''}"))
+        c[5].html(open_pnl_kpi(sum_open(list(open_tot.values()))))
 
     # ---- one card per bot
     st.write("")
@@ -369,7 +420,7 @@ def monitor() -> None:
         kv = statuses[bot]["kv"]
         ds = pd.Timestamp(kv["trading_day"], tz="UTC") if kv.get("trading_day") else None
         with cols[i % per_row]:
-            bot_card(bot, statuses[bot], D.summary(trades[bot], ds), opens[bot])
+            bot_card(bot, statuses[bot], D.summary(trades[bot], ds), opens[bot], open_tot[bot])
 
     # ---- detail for one bot
     st.write("")
@@ -402,7 +453,9 @@ def monitor() -> None:
             if pos.empty:
                 st.caption("Flat: nothing open.")
             else:
-                table(pos, ["side", "status", "fill", "stop", "targets", "open_qty", "risk", "tag", "created", "source", "client_id"])
+                pos = pos.merge(pnl_open[bot][["client_id", "open_pnl", "pnl_source"]], on="client_id", how="left")
+                table(pos, ["side", "status", "fill", "open_pnl", "pnl_source", "stop", "targets", "open_qty", "risk",
+                            "tag", "created", "source", "client_id"])
         with tabs[1]:
             blocked_panel(bot)
         with tabs[2]:
@@ -501,6 +554,7 @@ def overview_rows() -> list:
             o = D.in_view(D.open_positions(db, bot), D.VIEW_BROKER)
             ds = pd.Timestamp(s["kv"]["trading_day"], tz="UTC") if s["kv"].get("trading_day") else None
             rows.append({"db": db.name, "bot": bot, "status": s, "m": D.summary(t, ds),
+                         "open": U.total(with_open_pnl(db, bot, o)),
                          "pos": D.position_label(o), "halted": s["state"] == "halted",
                          "locked": s["kv"].get("lock_reason")})
     return rows
@@ -559,15 +613,19 @@ def overview() -> None:
     total = sum(r["m"]["net_pnl"] or 0 for r in rows)
     today = sum(r["m"]["today_pnl"] or 0 for r in rows)
     n_open = sum(r["pos"]["n"] for r in rows)
+    open_all = sum_open([r["open"] for r in rows])
     html(f'<div class="ql-row"><div class="ql-title">Overview</div>'
          f'<div class="ql-meta">Updated {datetime.now().strftime("%H:%M:%S")}</div></div>'
-         '<div class="ql-note">Broker results only (OANDA practice). Money in each account\'s currency.</div>')
+         '<div class="ql-note">Broker results only (OANDA practice). Money in each account\'s currency. '
+         'Open P&L is live from OANDA, or an estimate from the last bar when OANDA can\'t be reached.</div>')
     with st.container(key="card_over_total"):
         st.html('<div class="ql-grid ql-grid-3">'
              + T.kpi("Net P&L, all bots", money(total, True), "closed trades", T.signed_class(total))
              + T.kpi("Today", money(today, True), "since each bot's day began", T.signed_class(today))
              + T.kpi("Open trades", f"{n_open}", f"{len(rows)} bot{'s' if len(rows) != 1 else ''}")
-             + "</div>")
+             + "</div>"
+             + ('<div class="ql-grid" style="margin-top:10px">' + open_pnl_kpi(open_all, "Open P&L, all bots")
+                + "</div>" if n_open else ""))
     top = st.columns([3, 2])
     with top[0]:
         collector_card()
@@ -592,6 +650,7 @@ def overview() -> None:
                      '<div class="ql-grid">'
                      + T.kpi("Net P&L", money(m["net_pnl"], True), cls=T.signed_class(m["net_pnl"]), small=True)
                      + T.kpi("Today", money(m["today_pnl"], True), cls=T.signed_class(m["today_pnl"]), small=True)
+                     + (open_pnl_kpi(r["open"], small=True) if pos["n"] else "")
                      + "</div>")
                 if r["locked"]:
                     st.html(f'<div style="margin-top:8px">{T.badge(P, "warning", "Entries locked: " + str(r["locked"]))}</div>')
