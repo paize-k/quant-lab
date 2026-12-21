@@ -2,7 +2,7 @@
 live bot's start-up (which calls strategy.reset())."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from quant_lab.core.live import ReplayFeed
 from quant_lab.forex.config import get_pair
@@ -23,3 +23,14 @@ def test_seeded_history_survives_bot_start_and_the_bot_buys():
     bars = [replace(b, symbol="SPX500_USD") for b in bars]   # the paper broker matches by symbol
     bot.run(ReplayFeed(bars, hooks=[broker.on_bar]))
     assert len(bot.store.trades()) == 1
+
+
+def test_ibs_bot_tolerates_a_30_second_old_price_others_keep_2_seconds():
+    assert run_forex_bot.risk_limits("ibs").stale_feed_seconds == 30.0
+    assert run_forex_bot.risk_limits("orb").stale_feed_seconds == 2.0
+    strat = IBSMeanReversion(**run_forex_bot.IBS_FROZEN)
+    bot, _ = build_forex_bot(strat, get_pair("SPX500_USD"), db_path=":memory:",
+                             limits=run_forex_bot.risk_limits("ibs"))
+    now = datetime(2024, 1, 8, 20, 55, 5, tzinfo=timezone.utc)
+    assert not bot.breakers.check_feed(now, now - timedelta(seconds=10))
+    assert bot.breakers.check_feed(now, now - timedelta(seconds=40))

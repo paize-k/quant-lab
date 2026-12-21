@@ -126,6 +126,18 @@ GOLD_FROZEN = {"window": "london", "atr_stop": 1.5, "rr": 3.0, "ema": 100}
 # IBS: the setting walk-forward picked last in anomaly_lab.py family 2b
 # ("ibs < 0.1, max 3d, above 200d MA", decided at 15:55), frozen 21 Dec 2026.
 IBS_FROZEN = {"entry": 0.1, "exit": 0.7, "max_days": 3, "ma": 200}
+# IBS makes one decision a day (the bar closing 15:55 New York). The default
+# 2-second stale-price breaker blocks ~3% of bars on the PC, which would skip
+# that day's trade; a quote up to 30 s old is fine for a once-a-day market order.
+IBS_STALE_FEED_SECONDS = 30.0
+
+
+def risk_limits(strategy: str):
+    """Breaker limits for a bot: the defaults, except IBS's looser stale-price check."""
+    from quant_lab.forex.config.risk import ForexRiskLimits
+    if strategy == "ibs":
+        return ForexRiskLimits(stale_feed_seconds=IBS_STALE_FEED_SECONDS)
+    return ForexRiskLimits()
 BOT_PARAMS = {"donchian": {"entry_channel": 55, "atr_stop": 3.0, "signal_minutes": 240},
               "orb": ORB_FROZEN, "gold": GOLD_FROZEN, "ibs": IBS_FROZEN}
 # Per-strategy defaults: (granularity, warm-up bars, macro filters, account id env var).
@@ -286,6 +298,7 @@ def main(argv=None) -> int:
                                  state_path=Path(a.db).with_name(f"{Path(a.db).stem}_{sym}_paper.json"))
         bot, broker = build_forex_bot(strat, pair, broker=broker, db_path=store,
                                       initial_balance=a.balance, webhook_url=webhook, notifier=notifier,
+                                      limits=risk_limits(a.strategy),
                                       max_bar_age=2 * bar_len if a.data == "oanda" else None,
                                       log_bars=a.data == "oanda", source=source)
         if a.kill:
