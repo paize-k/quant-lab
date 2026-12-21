@@ -24,6 +24,9 @@ terminal in this folder):
     schtasks /Create /SC DAILY /ST 07:00 /TN "QuantLab macro refresh" /TR "\"%CD%\refresh_macro.bat\""
 
 Only the DXY needs keys (your OANDA ones); everything else is public.
+
+Each step runs on its own: if one website is down, the others still refresh
+(the old file is kept for the failed one) and the script exits with code 1.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ import argparse
 import sys
 from datetime import date
 from pathlib import Path
+from typing import Callable, Iterable, List, Set
 
 import pandas as pd
 
@@ -40,26 +44,68 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from quant_lab.core.env import load_env  # noqa: E402
 
 from quant_lab.forex.macro import sources  # noqa: E402
-from quant_lab.forex.macro.calendar import US_RELEASES, EventCalendar, fomc_events, us_release_events  # noqa: E402
+from quant_lab.forex.macro.calendar import (  # noqa: E402
+    NEW_YORK, US_RELEASES, EventCalendar, fomc_events, us_release_events)
 
 HERE = Path(__file__).resolve().parent
 
 
+def _saved_dates(out: Path, name: str) -> List[date]:
+    """Release dates (New York calendar days) for ``name`` in the calendar.csv
+    already on disk: the fallback when a website is down."""
+    path = out / "calendar.csv"
+    if not path.exists():
+        return []
+    return sorted({e.ts.astimezone(NEW_YORK).date() for e in EventCalendar.from_csv(path).events
+                   if e.name == name})
+
+
+def _fetch_or_keep(what: str, fetch: Callable[[], Iterable[date]], keep: Iterable[date],
+                   failures: List[str]) -> Set[date]:
+    """``fetch()``, or the saved ``keep`` dates (with a note) if the site fails."""
+    try:
+        return set(fetch())
+    except Exception as e:
+        failures.append(what)
+        kept = set(keep)
+        print(f"  {what}: download failed ({e}); keeping {len(kept)} saved dates", file=sys.stderr)
+        return kept
+
+
 def fetch_calendar(first_year: int, out: Path) -> None:
-    events = []
-    this_year = date.today().year
+    """Each source is tried on its own. ALFRED and FRED often time out from
+    home connections; when one does, the dates already in calendar.csv are
+    kept for that release, so one slow website never blanks the calendar or
+    stops the other downloads."""
+    events, failures = [], []
+    today, this_year = date.today(), date.today().year
     for name, (series, rid, _) in US_RELEASES.items():
-        past = {d for d in sources.alfred_release_dates(series) if d.year >= first_year}
-        ahead = set()
-        for y in (this_year, this_year + 1):          # next year's dates appear late in the year
-            ahead |= {d for d in sources.fred_release_calendar(rid, y) if d > date.today()}
+        saved = _saved_dates(out, name)
+        past = {d for d in _fetch_or_keep(f"{name} past dates (ALFRED {series})",
+                                          lambda: sources.alfred_release_dates(series),
+                                          [d for d in saved if d <= today], failures)
+                if d.year >= first_year}
+        ahead = _fetch_or_keep(  # next year's dates appear late in the year
+            f"{name} upcoming dates (FRED)",
+            lambda: {d for y in (this_year, this_year + 1) for d in sources.fred_release_calendar(rid, y)},
+            [d for d in saved if d > today], failures)
+        ahead = {d for d in ahead if d > today}
         print(f"  {name}: {len(past)} past release dates ({series}), {len(ahead)} upcoming", file=sys.stderr)
         events += us_release_events(name, sorted(past | ahead))
-    fomc = sources.fomc_decision_dates(first_year)
-    print(f"  FOMC: {len(fomc)} scheduled decisions, {sum(d > date.today() for d in fomc)} upcoming",
+    fomc = _fetch_or_keep("FOMC dates (federalreserve.gov)", lambda: sources.fomc_decision_dates(first_year),
+                          _saved_dates(out, "FOMC decision"), failures)
+    print(f"  FOMC: {len(fomc)} scheduled decisions, {sum(d > today for d in fomc)} upcoming",
           file=sys.stderr)
-    events += fomc_events(fomc)
+    events += fomc_events(sorted(fomc))
+    if len(failures) == 2 * len(US_RELEASES) + 1:
+        raise RuntimeError("every calendar source failed; calendar.csv left as it was")
     EventCalendar(events).to_csv(out / "calendar.csv")
+    if failures:
+        raise PartialRefresh(f"calendar saved, but {len(failures)} source(s) failed: {', '.join(failures)}")
+
+
+class PartialRefresh(RuntimeError):
+    """A step saved its file but had to keep some old data."""
 
 
 def fetch_rates(first_year: int, out: Path) -> None:
@@ -104,6 +150,9 @@ def fetch_dxy(first_year: int, out: Path) -> None:
           f"({'with' if 'USD_SEK' in closes else 'without'} USD/SEK)", file=sys.stderr)
 
 
+STEPS = (("calendar", fetch_calendar), ("rates", fetch_rates), ("cot", fetch_cot), ("dxy", fetch_dxy))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=str(HERE / "data" / "macro"))
@@ -114,12 +163,17 @@ def main(argv=None) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     only = {x.strip() for x in a.only.split(",") if x.strip()}
-    for key, fn in (("calendar", fetch_calendar), ("rates", fetch_rates), ("cot", fetch_cot), ("dxy", fetch_dxy)):
+    failed = []
+    for key, fn in STEPS:
         if not only or key in only:
             print(key, file=sys.stderr)
-            fn(a.first_year, out)
-    print(f"saved to {out}")
-    return 0
+            try:                     # one failing website must not stop the others
+                fn(a.first_year, out)
+            except Exception as e:
+                failed.append(key)
+                print(f"  {key} FAILED: {e}", file=sys.stderr)
+    print(f"saved to {out}" + (f" (problems: {', '.join(failed)})" if failed else ""))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
