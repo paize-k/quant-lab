@@ -14,17 +14,21 @@ Weights are set at a day's close and changed only every ``rebalance`` days.
 
 **What a CFD position earns per day** (``days`` = calendar days in the step):
 
-* index, commodity and bond CFDs: price return, minus the instrument
-  currency's policy rate (longs pay it, shorts receive it), plus an assumed
-  dividend yield on index CFDs, minus a broker markup on |notional|
+* index and spot-metal CFDs: price return, minus the instrument currency's
+  policy rate (longs pay it, shorts receive it), plus an assumed dividend
+  yield on index CFDs, minus a broker markup on |notional|
+* futures-based CFDs (bonds, oil, gas, copper, grains, sugar): price return
+  minus the markup only; OANDA prices them off the active future plus a basis
+  rate, so the price already nets out funding (OANDA financing page, Dec 2026)
 * FX: price return plus the base-minus-quote policy-rate difference (carry),
   minus a markup on |notional|
 * every change of weight pays half the bid/ask spread on the amount traded.
 
 Policy rates: BIS monthly, lagged a month (``data/policy_rates_bis_2004.csv``).
 Dividend yields are long-run averages, an approximation (DAX is a
-total-return index, so 0). Markups are assumptions; OANDA's real ones vary
-by instrument and over time.
+total-return index, so 0). Markups: OANDA publishes a 2.5% admin fee on index, commodity and bond
+CFDs and 1.0% on most FX pairs (financing-costs pages, Dec 2026); the FX fee
+can be split unevenly between long and short sides.
 """
 
 from __future__ import annotations
@@ -44,6 +48,11 @@ INDICES = {"SPX500_USD": 1.8, "NAS100_USD": 0.9, "US30_USD": 2.0, "DE30_EUR": 0.
 COMMODITIES = ["XAU_USD", "XAG_USD", "XPT_USD", "BCO_USD", "WTICO_USD", "NATGAS_USD", "XCU_USD",
                "CORN_USD", "WHEAT_USD", "SOYBN_USD", "SUGAR_USD"]
 BONDS = ["USB02Y_USD", "USB05Y_USD", "USB10Y_USD", "USB30Y_USD", "DE10YB_EUR", "UK10YB_GBP"]
+# OANDA prices these off the active future (plus a basis rate that offsets rolls), so the
+# price already behaves like a futures excess return; financing is basis +- 2.5% admin
+# fee, i.e. no separate policy-rate term here. Gold, silver and platinum are spot (tom-next).
+FUTURES_BASED = set(BONDS) | {"BCO_USD", "WTICO_USD", "NATGAS_USD", "XCU_USD", "CORN_USD", "WHEAT_USD",
+                              "SOYBN_USD", "SUGAR_USD"}
 FX = ["EUR_USD", "GBP_USD", "USD_JPY", "USD_CHF", "AUD_USD", "USD_CAD", "NZD_USD", "EUR_GBP", "EUR_JPY",
       "EUR_CHF", "EUR_AUD", "EUR_CAD", "EUR_NZD", "GBP_JPY", "GBP_CHF", "GBP_AUD", "GBP_CAD", "GBP_NZD",
       "AUD_JPY", "AUD_CHF", "AUD_CAD", "AUD_NZD", "CAD_JPY", "CAD_CHF", "CHF_JPY", "NZD_JPY", "NZD_CHF", "NZD_CAD"]
@@ -87,6 +96,8 @@ def carry_and_funding(index: pd.DatetimeIndex, syms, rates: Optional[pd.DataFram
         a, b = s.split("_")[0], s.split("_")[-1]
         if asset_class(s) == "fx":
             r = rates.get(a, 0.0) - rates.get(b, 0.0)
+        elif s in FUTURES_BASED:
+            r = 0.0
         else:
             r = -rates.get(b, 0.0) + INDICES.get(s, 0.0)
         out[s] = np.broadcast_to(np.asarray(r, float), days.shape) / 100 / 365 * days

@@ -260,7 +260,7 @@
     {
       "id": "index-mean-reversion",
       "name": "Index short-term mean reversion (IBS / RSI(2))",
-      "status": "queued",
+      "status": "testing",
       "source": "Connors; Pagonidis (2014)",
       "added": "2026-12-03",
       "tested": null,
@@ -268,14 +268,14 @@
       "why": "Long record on US indices",
       "rank": 4,
       "metrics": {},
-      "note": "",
+      "note": "anomaly_lab.py family 2",
       "pr": null,
       "report": null
     },
     {
       "id": "turn-of-month",
       "name": "Turn-of-month and overnight drift in indices",
-      "status": "queued",
+      "status": "testing",
       "source": "Lakonishok & Smidt (1988); McConnell & Xu (2008)",
       "added": "2026-12-03",
       "tested": null,
@@ -283,14 +283,14 @@
       "why": "Documented seasonal effects",
       "rank": 5,
       "metrics": {},
-      "note": "",
+      "note": "anomaly_lab.py family 1",
       "pr": null,
       "report": null
     },
     {
       "id": "vol-managed-index",
       "name": "Volatility-managed index exposure",
-      "status": "queued",
+      "status": "testing",
       "source": "Moreira & Muir (2017)",
       "added": "2026-12-03",
       "tested": null,
@@ -298,7 +298,7 @@
       "why": "Our gold result points the same way",
       "rank": 6,
       "metrics": {},
-      "note": "",
+      "note": "anomaly_lab.py family 3",
       "pr": null,
       "report": null
     },
@@ -769,6 +769,51 @@
       "note": "Paper rule (first 30m) loses even at mid; best (prior half hour) +0.8 bps mid, +0.1 net, only 2020-22. Gap fade WF -0.28, DSR 0.07, below always long. Futures only.",
       "pr": 45,
       "report": "reports/intraday_momentum.txt"
+    },
+    {
+      "id": "fx-carry-20y",
+      "name": "FX carry on 20 years of daily data (G8)",
+      "status": "testing",
+      "source": "Lustig, Roussanov & Verdelhan 2011; Brunnermeier, Nagel & Pedersen 2008",
+      "added": "2026-12-21",
+      "tested": null,
+      "data": "OANDA daily 2006-2026, BIS rates from 2004",
+      "why": "earlier carry test only had 2014+",
+      "rank": 2,
+      "metrics": {},
+      "note": "anomaly_lab.py family 4",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "pre-fomc-drift",
+      "name": "Pre-FOMC drift (24h before the statement)",
+      "status": "testing",
+      "source": "Lucca & Moench 2015 (JF); Kurov et al. 2021",
+      "added": "2026-12-21",
+      "tested": null,
+      "data": "OANDA M5 2018-2026",
+      "why": "peer-reviewed, few trades, Alpha-compatible exit",
+      "rank": 3,
+      "metrics": {},
+      "note": "anomaly_lab.py family 5",
+      "pr": null,
+      "report": null
+    },
+    {
+      "id": "anomaly-combos",
+      "name": "Portfolio of trend, carry, turn of month and vol-managed",
+      "status": "testing",
+      "source": "diversification across documented premia",
+      "added": "2026-12-21",
+      "tested": null,
+      "data": "OANDA daily 2006-2026",
+      "why": "Praise: try combos of what we have",
+      "rank": 4,
+      "metrics": {},
+      "note": "anomaly_lab.py family 6",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1236,6 +1281,51 @@
       "ts": "2026-12-21T15:26:36Z",
       "id": "intraday-momentum",
       "text": "Result: no edge (WF Sharpe -0.66, DSR 0.24, PBO 0.60)"
+    },
+    {
+      "ts": "2026-12-21T19:32:52Z",
+      "id": "index-mean-reversion",
+      "text": "Started testing: anomaly_lab.py family 2"
+    },
+    {
+      "ts": "2026-12-21T19:32:52Z",
+      "id": "turn-of-month",
+      "text": "Started testing: anomaly_lab.py family 1"
+    },
+    {
+      "ts": "2026-12-21T19:32:52Z",
+      "id": "vol-managed-index",
+      "text": "Started testing: anomaly_lab.py family 3"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "fx-carry-20y",
+      "text": "Queued: FX carry on 20 years of daily data (G8)"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "fx-carry-20y",
+      "text": "Started testing: anomaly_lab.py family 4"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "pre-fomc-drift",
+      "text": "Queued: Pre-FOMC drift (24h before the statement)"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "pre-fomc-drift",
+      "text": "Started testing: anomaly_lab.py family 5"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "anomaly-combos",
+      "text": "Queued: Portfolio of trend, carry, turn of month and vol-managed"
+    },
+    {
+      "ts": "2026-12-21T19:33:01Z",
+      "id": "anomaly-combos",
+      "text": "Started testing: anomaly_lab.py family 6"
     }
   ]
 }
