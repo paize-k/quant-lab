@@ -11,8 +11,8 @@
   weekly, no FX) beat every one of 30 random-sign runs and the reversed rule
   (Sharpe −0.98).
 - **Financing is what kills it.** Each version pays the instrument's interest
-  rate on longs plus a broker markup. With no markup it earns Sharpe +0.39
-  (t = 1.7). That is about what the literature reports for trend since 2009,
+  rate on longs plus a broker markup. With no markup it earns Sharpe +0.37
+  (t = 1.6). That is about what the literature reports for trend since 2009,
   and lower than before. With a 1% markup it falls to +0.16. With our default
   (2.5% on index, commodity and bond CFDs, 1% on FX, which OANDA confirms) it is −0.14.
 - **Costs are large.** At 10% volatility, costs ran about 5.5% a year. Most of
