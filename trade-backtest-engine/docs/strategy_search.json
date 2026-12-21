@@ -727,17 +727,22 @@
     {
       "id": "gold-news",
       "name": "Gold around US news (CPI, NFP, PCE, FOMC): follow or fade the first move, enter 5+ min after",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Praise's idea",
       "added": "2026-12-21",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA XAU/USD 1-min bid/ask",
       "why": "Praise asked; Alpha bans trading within 5 min of news",
       "rank": null,
-      "metrics": {},
-      "note": "news_lab.py on the PC",
-      "pr": null,
-      "report": null
+      "metrics": {
+        "wf_sharpe": -0.57,
+        "deflated_sharpe": 0.06,
+        "pbo": 0.68,
+        "trades_per_week": 0.9
+      },
+      "note": "11/72 net positive; pick fade FOMC 60m +3.8 bps t0.5 (2022 only); 08:30 fade +1.4 bps mid below ~2 bps spread",
+      "pr": 43,
+      "report": "reports/gold_news.txt"
     }
   ],
   "activity": [
@@ -1170,6 +1175,11 @@
       "ts": "2026-12-21T13:56:53Z",
       "id": "gold-news",
       "text": "Started testing: news_lab.py on the PC"
+    },
+    {
+      "ts": "2026-12-21T13:58:54Z",
+      "id": "gold-news",
+      "text": "Result: no edge (WF Sharpe -0.57, DSR 0.06, PBO 0.68)"
     }
   ]
 }

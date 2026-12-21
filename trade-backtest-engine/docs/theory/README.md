@@ -31,6 +31,7 @@ lives.
 | [Quarterly theory / quarter sequence](strategy-quarter-sequence.md) | AMDX quarters as equations, shifted-clock baselines, why the best of 24 settings at t ≈ 2 is chance |
 | [Powell model (leaked Powell notes)](strategy-powell-model.md) | London sweep bias, NY sweep + CISD, trailing stops; why a 5-point stop can't pay a 1.5-point spread |
 | [Adaptive candle pattern (EUR/USD 1h)](strategy-adaptive-candle.md) | Ranking candle parts against the last 5 days, same-hour random baselines, a real but sub-spread signal |
+| [Gold around US news](strategy-gold-news.md) | Follow vs fade the first move after CPI/NFP/PCE/FOMC, news spreads, same-clock-time baselines |
 | [Sequential SMT](strategy-ssmt.md) | Quarterly-theory cycles in New York time, SMT divergence as an equation, why a common pattern carries little information, a random-time baseline that doesn't peek at the future, costs in R with tight stops, the before-the-news sub-test |
 | [Rerun on 10 years of ES/NQ futures](rerun-lse-futures.md) | Futures costs as a bid/ask, why 57 → 2,488 sessions shrinks error bars ~6.6x, a statistically real level effect that is still smaller than costs, what the rerun means for the ORB paper bot |
 | [Strategy test: OTE pullback](strategy-ote.md) | Fractal swings and why they're confirmed late, the 62-79% Fibonacci entry and its reward-to-risk, limit-order fills, the random-depth baseline, the how-to-review guide for that PR |
