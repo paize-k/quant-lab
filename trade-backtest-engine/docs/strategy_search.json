@@ -260,47 +260,61 @@
     {
       "id": "index-mean-reversion",
       "name": "Index short-term mean reversion (IBS / RSI(2))",
-      "status": "testing",
+      "status": "weak",
       "source": "Connors; Pagonidis (2014)",
       "added": "2026-12-03",
-      "tested": null,
-      "data": "OANDA index CFD daily",
+      "tested": "2026-12-21",
+      "data": "OANDA M5 NAS100/SPX500 2018-2026",
       "why": "Long record on US indices",
-      "rank": 4,
-      "metrics": {},
-      "note": "anomaly_lab.py family 2",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 1.47,
+        "deflated_sharpe": 0.96,
+        "pbo": 0.52,
+        "trades_per_week": 0.6,
+        "net_return_pct_yr": 17.5
+      },
+      "note": "Decided at 15:55: all 16 settings positive, beats 30/30 random dates, spread x2 1.29, US30 0.80 but DAX 0.00. Paper trade next (needs Praise's OK).",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "turn-of-month",
       "name": "Turn-of-month and overnight drift in indices",
-      "status": "testing",
+      "status": "promising",
       "source": "Lakonishok & Smidt (1988); McConnell & Xu (2008)",
       "added": "2026-12-03",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA index CFD H1/D",
       "why": "Documented seasonal effects",
-      "rank": 5,
-      "metrics": {},
-      "note": "anomaly_lab.py family 1",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.35,
+        "deflated_sharpe": 0.53,
+        "pbo": 0.48
+      },
+      "note": "Barely beats always long (0.31) over 20 yrs.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "vol-managed-index",
       "name": "Volatility-managed index exposure",
-      "status": "testing",
+      "status": "weak",
       "source": "Moreira & Muir (2017)",
       "added": "2026-12-03",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA index CFD + gold daily",
       "why": "Our gold result points the same way",
-      "rank": 6,
-      "metrics": {},
-      "note": "anomaly_lab.py family 3",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.65,
+        "deflated_sharpe": 0.98,
+        "pbo": 0.78
+      },
+      "note": "Same Sharpe as buy-and-hold at equal exposure; smaller DD.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "multi-asset-trend",
@@ -313,13 +327,13 @@
       "why": "Trend works better across asset classes than inside FX",
       "rank": null,
       "metrics": {
-        "wf_sharpe": -0.14,
+        "wf_sharpe": -0.16,
         "deflated_sharpe": 0.03,
-        "pbo": 0.22,
+        "pbo": 0.23,
         "trades_per_week": 24.0,
-        "net_return_pct_yr": -1.4
+        "net_return_pct_yr": -1.6
       },
-      "note": "Signal real (beats 30/30 random signs) but OANDA financing kills it: Sharpe +0.39 at 0% markup, +0.19 at 1%, -0.12 at 2.5%. Futures only.",
+      "note": "Rerun with OANDA's real funding (futures-based CFDs not double-charged): still 0/20; +0.37 at 0% markup.",
       "pr": 45,
       "report": "reports/multi_asset_trend.txt"
     },
@@ -773,47 +787,55 @@
     {
       "id": "fx-carry-20y",
       "name": "FX carry on 20 years of daily data (G8)",
-      "status": "testing",
+      "status": "weak",
       "source": "Lustig, Roussanov & Verdelhan 2011; Brunnermeier, Nagel & Pedersen 2008",
       "added": "2026-12-21",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA daily 2006-2026, BIS rates from 2004",
       "why": "earlier carry test only had 2014+",
-      "rank": 2,
-      "metrics": {},
-      "note": "anomaly_lab.py family 4",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.22,
+        "deflated_sharpe": 0.62,
+        "pbo": 0.63
+      },
+      "note": "Beats random rankings; small after 1% fee; 2008 -17%.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "pre-fomc-drift",
       "name": "Pre-FOMC drift (24h before the statement)",
-      "status": "testing",
+      "status": "weak",
       "source": "Lucca & Moench 2015 (JF); Kurov et al. 2021",
       "added": "2026-12-21",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA M5 2018-2026",
       "why": "peer-reviewed, few trades, Alpha-compatible exit",
-      "rank": 3,
+      "rank": null,
       "metrics": {},
-      "note": "anomaly_lab.py family 5",
-      "pr": null,
-      "report": null
+      "note": "NAS100 +32 bps t 2.5, SPX +19 t 2.2; 2022-heavy; 8/yr.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "anomaly-combos",
       "name": "Portfolio of trend, carry, turn of month and vol-managed",
-      "status": "testing",
+      "status": "weak",
       "source": "diversification across documented premia",
       "added": "2026-12-21",
-      "tested": null,
+      "tested": "2026-12-21",
       "data": "OANDA daily 2006-2026",
       "why": "Praise: try combos of what we have",
-      "rank": 4,
-      "metrics": {},
-      "note": "anomaly_lab.py family 6",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": 0.08,
+        "deflated_sharpe": 0.63,
+        "pbo": 0.01
+      },
+      "note": "No mix beats its best piece.",
+      "pr": 45,
+      "report": "reports/anomalies.txt"
     },
     {
       "id": "volume-zone-ob",
@@ -1346,6 +1368,41 @@
       "ts": "2026-12-21T19:35:42Z",
       "id": "volume-zone-ob",
       "text": "Queued: Biggest-volume 15m candle zone, 1m break-retest-break, order-block entry (macroliamfx)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "index-mean-reversion",
+      "text": "Result: weak (WF Sharpe +1.47, DSR 0.96, PBO 0.52)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "turn-of-month",
+      "text": "Result: promising (WF Sharpe +0.35, DSR 0.53, PBO 0.48)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "vol-managed-index",
+      "text": "Result: weak (WF Sharpe +0.65, DSR 0.98, PBO 0.78)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "fx-carry-20y",
+      "text": "Result: weak (WF Sharpe +0.22, DSR 0.62, PBO 0.63)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "pre-fomc-drift",
+      "text": "Result: weak"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "anomaly-combos",
+      "text": "Result: weak (WF Sharpe +0.08, DSR 0.63, PBO 0.01)"
+    },
+    {
+      "ts": "2026-12-21T19:42:06Z",
+      "id": "multi-asset-trend",
+      "text": "Result: no edge (WF Sharpe -0.16, DSR 0.03, PBO 0.23)"
     }
   ]
 }
