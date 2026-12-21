@@ -814,6 +814,21 @@
       "note": "anomaly_lab.py family 6",
       "pr": null,
       "report": null
+    },
+    {
+      "id": "volume-zone-ob",
+      "name": "Biggest-volume 15m candle zone, 1m break-retest-break, order-block entry (macroliamfx)",
+      "status": "queued",
+      "source": "TikTok @macroliamfx https://vm.tiktok.com/ZN8VabF61/",
+      "added": "2026-12-21",
+      "tested": null,
+      "data": "OANDA M15 + M1 (tick volume)",
+      "why": "fully stated entry rules; no target given; close cousin of IFVG/OTE/SMC tests (all no edge)",
+      "rank": 16,
+      "metrics": {},
+      "note": "",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1326,6 +1341,11 @@
       "ts": "2026-12-21T19:33:01Z",
       "id": "anomaly-combos",
       "text": "Started testing: anomaly_lab.py family 6"
+    },
+    {
+      "ts": "2026-12-21T19:35:42Z",
+      "id": "volume-zone-ob",
+      "text": "Queued: Biggest-volume 15m candle zone, 1m break-retest-break, order-block entry (macroliamfx)"
     }
   ]
 }
