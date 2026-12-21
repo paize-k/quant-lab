@@ -8,7 +8,7 @@ ZERO = {"index": 0.0, "commodity": 0.0, "bond": 0.0, "fx": 0.0}
 
 
 def daily(sym_closes: dict, half_spread=0.0):
-    idx = pd.bdate_range("2020-01-02", periods=len(next(iter(sym_closes.values()))), tz="UTC") + pd.Timedelta(days=1)
+    idx = pd.bdate_range("2020-01-06", periods=len(next(iter(sym_closes.values()))), tz="UTC") + pd.Timedelta(days=1)
     frames = {}
     for s, c in sym_closes.items():
         c = np.asarray(c, float)

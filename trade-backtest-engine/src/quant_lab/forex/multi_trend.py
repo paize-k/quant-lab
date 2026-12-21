@@ -68,7 +68,9 @@ def panel(frames: Dict[str, pd.DataFrame]) -> Dict[str, pd.DataFrame]:
         h = ((df["ask_close"] - df["bid_close"]) / df["close"] / 2).resample("1D", label="right", closed="right").median()
         close[sym], half[sym] = c, h
     close = pd.DataFrame(close)
-    close = close[close.index.dayofweek < 6].dropna(how="all")      # drop Sunday-labelled stubs
+    # one row per trading day, labelled by its 00:00 UTC close (Tue-Sat); OANDA's
+    # short Sunday-evening candle closes Monday 00:00 and folds into Monday's row
+    close = close[close.index.dayofweek.isin([1, 2, 3, 4, 5])].dropna(how="all")
     close = close.ffill()          # holidays: carry the last close (zero return), still NaN before the start
     half = pd.DataFrame(half).reindex(close.index).ffill()
     return {"close": close, "half_spread": half}
