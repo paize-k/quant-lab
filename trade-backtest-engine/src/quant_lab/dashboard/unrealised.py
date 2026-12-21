@@ -33,6 +33,8 @@ import pandas as pd
 
 from quant_lab.core.env import find_env_file, parse_env
 
+CLOSED_AT_BROKER = "closed at OANDA"
+
 # Which OANDA (sub-)account each bot's state file trades on (run_forex_bot.py).
 ACCOUNT_ENV = {"forex_state.db": "OANDA_ACCOUNT_ID", "forex_donchian.db": "OANDA_DONCHIAN_ACCOUNT_ID",
                "forex_orb.db": "OANDA_ORB_ACCOUNT_ID", "forex_gold.db": "OANDA_GOLD_ACCOUNT_ID"}
@@ -89,9 +91,14 @@ def attach(held: pd.DataFrame, broker: Optional[Dict[str, float]], est: Dict[str
     if held.empty:
         return held.assign(open_pnl=pd.Series(dtype=float), pnl_source=pd.Series(dtype=str))
     vals, srcs = [], []
-    for cid in held["client_id"]:
+    for cid, src in zip(held["client_id"], held.get("source", [None] * len(held))):
         if broker is not None and cid in broker:
             vals.append(broker[cid]); srcs.append("oanda")
+        elif broker is not None and str(src or "").startswith("oanda"):
+            # OANDA answered and this order isn't open there: it was closed at
+            # the broker (stop, target, kill switch) while the bot wasn't
+            # running to record it. Not counted as open.
+            vals.append(None); srcs.append(CLOSED_AT_BROKER)
         elif cid in est:
             vals.append(est[cid]); srcs.append("estimate")
         else:
@@ -100,11 +107,18 @@ def attach(held: pd.DataFrame, broker: Optional[Dict[str, float]], est: Dict[str
 
 
 def total(held_with_pnl: pd.DataFrame) -> Dict[str, object]:
-    """``{"pnl": sum or None, "estimated": any estimate used, "n": open trades}``."""
+    """``{"pnl": sum or None, "estimated": any estimate used, "n": open
+    trades, "closed_at_broker": orders the bot still thinks are open but
+    OANDA has closed}``. Those last ones are left out of the sum and count."""
     if held_with_pnl.empty or "open_pnl" not in held_with_pnl:
-        return {"pnl": 0.0, "estimated": False, "n": 0}
+        return {"pnl": 0.0, "estimated": False, "n": 0, "closed_at_broker": 0}
+    gone = held_with_pnl["pnl_source"] == CLOSED_AT_BROKER
+    held_with_pnl = held_with_pnl[~gone]
     n = len(held_with_pnl)
+    if n == 0:
+        return {"pnl": 0.0, "estimated": False, "n": 0, "closed_at_broker": int(gone.sum())}
     v = held_with_pnl["open_pnl"].dropna()
     if v.empty:
-        return {"pnl": None, "estimated": False, "n": n}
-    return {"pnl": float(v.sum()), "estimated": bool((held_with_pnl["pnl_source"] == "estimate").any()), "n": n}
+        return {"pnl": None, "estimated": False, "n": n, "closed_at_broker": int(gone.sum())}
+    return {"pnl": float(v.sum()), "estimated": bool((held_with_pnl["pnl_source"] == "estimate").any()), "n": n,
+            "closed_at_broker": int(gone.sum())}
