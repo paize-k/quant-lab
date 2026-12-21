@@ -5,16 +5,16 @@
 6 bonds and 28 FX pairs. The method is time-series momentum (Moskowitz, Ooi
 & Pedersen 2012; Hurst, Ooi & Pedersen 2017).
 
-- **The grid lost money.** Of 20 versions, none made money. The walk-forward
-  Sharpe was −0.14, the deflated Sharpe 0.03 and PBO 0.22.
+- **The grid lost money.** Of 20 versions, none made money (numbers below are the rerun with OANDA's published financing: 2.5% admin fee on index, commodity and bond CFDs, 1% on FX; futures-based CFDs are priced off the future, so no separate rate charge). The walk-forward
+  Sharpe was −0.16, the deflated Sharpe 0.03 and PBO 0.23.
 - **The signal itself works.** The walk-forward pick (12-month look-back,
   weekly, no FX) beat every one of 30 random-sign runs and the reversed rule
   (Sharpe −0.98).
 - **Financing is what kills it.** Each version pays the instrument's interest
   rate on longs plus a broker markup. With no markup it earns Sharpe +0.39
   (t = 1.7). That is about what the literature reports for trend since 2009,
-  and lower than before. With a 1% markup it falls to +0.19. With our default
-  (2.5% on index, commodity and bond CFDs, 1% on FX) it is −0.12.
+  and lower than before. With a 1% markup it falls to +0.16. With our default
+  (2.5% on index, commodity and bond CFDs, 1% on FX, which OANDA confirms) it is −0.14.
 - **Costs are large.** At 10% volatility, costs ran about 5.5% a year. Most of
   that is financing on the large notional needed to bring calm markets like
   bonds up to the same risk.
@@ -92,10 +92,10 @@ Take the US 10-year bond CFD.
 | | Sharpe | % / yr at 10% vol | max DD |
 |---|---|---|---|
 | Walk-forward (2016-2026, out of sample) | −0.14 | −1.4 | 26% |
-| Last pick (12-month, weekly, no FX), full period | −0.12 | −1.2 | 38% |
-| Same, markup 0% | **+0.39** | +3.9 | 20% |
-| Same, markup 1% | +0.19 | +1.9 | 24% |
-| Always long, same sizing | −0.11 | −1.1 | 37% |
+| Last pick (12-month, weekly, no FX), full period | −0.14 | −1.4 | 39% |
+| Same, markup 0% | **+0.37** | +3.7 | 19% |
+| Same, markup 1% | +0.16 | +1.6 | 24% |
+| Always long, same sizing | +0.05 | +0.5 | 28% |
 | Reversed rule | −0.98 | −9.8 | 87% |
 | Random signs (30 seeds), mean | −1.44 | | |
 
@@ -124,7 +124,7 @@ The best years were 2008 (+8%), 2013 (+22%) and 2021-22. The worst were
 **Recommendation:** don't run trend on OANDA CFDs. If Praise opens a futures
 account (IBKR micro futures), this is the first strategy to rerun there, with
 the same code and futures prices. Before that, check OANDA's actual
-financing markup per instrument. If it is under 1%, the 1% line above (+0.19)
+financing markup per instrument. If it is under 1%, the 1% line above (+0.16)
 is the better guide, and still too thin to trade.
 
 ## How to review this PR
