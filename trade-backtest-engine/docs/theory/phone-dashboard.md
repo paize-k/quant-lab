@@ -166,6 +166,35 @@ Monitor tab) and a health badge:
 Money is **broker results only** (OANDA practice), so a synthetic replay can't
 inflate the total. Each account's currency is summed as-is.
 
+## 5b. Unrealised (open) P&L
+
+*Realised* P&L is booked: the trade closed and the money is in the balance.
+*Unrealised* P&L is what an open trade would make if you closed it right now;
+it moves with the price and only becomes real at the exit. The cards show it
+as **Open P&L** next to the closed-trade numbers (Overview, the Monitor strip
+and bot cards, and a column in the Positions table).
+
+Where the number comes from (`src/quant_lab/dashboard/unrealised.py`):
+
+1. **Live from OANDA.** `GET /v3/accounts/{id}/openTrades` gives each open
+   trade's `unrealizedPL`, already in the account's currency at the current
+   price (the figure the OANDA app shows). Each bot order's legs are tagged
+   `<order id>:L0`, `:L1`, so they are summed back into one number per order.
+   Each state file reads its own sub-account (`forex_donchian.db` →
+   `OANDA_DONCHIAN_ACCOUNT_ID`, and so on). Only GET requests, cached 15 s.
+2. **Estimate** (marked "estimate, last bar") when OANDA can't be asked:
+
+       open P&L ≈ side × (last bar close − fill) × open size
+
+   Worked example: short 3,000 GBP/USD filled at 1.2710, last close 1.2672:
+   −1 × (1.2672 − 1.2710) × 3,000 = −1 × −0.0038 × 3,000 = **+11.40** (USD,
+   the quote currency). It lags the live price by up to one bar and, for pairs
+   like USD/JPY, is in the quote currency (yen), not the account's.
+
+Open P&L is *not* added into Net P&L: a trade that is +40 now can still close
+at its stop. Watching it is useful for prop-account limits (Alpha's 1% max
+open loss per asset counts open P&L), but don't judge a strategy by it.
+
 ## 6. How to review this PR
 
 See `00-how-to-review-a-pr.md` for the general steps. Here:
