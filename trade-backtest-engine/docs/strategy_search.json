@@ -274,9 +274,17 @@
         "trades_per_week": 0.6,
         "net_return_pct_yr": 17.5
       },
-      "note": "Decided at 15:55: all 16 settings positive, beats 30/30 random dates, spread x2 1.29, US30 0.80 but DAX 0.00. Paper bot built (--strategy ibs); starts after merge.",
+      "note": "Paper bot live 21 Dec 2026 on the old hybrid account",
       "pr": 45,
-      "report": "reports/anomalies.txt"
+      "report": "reports/anomalies.txt",
+      "paper": {
+        "since": "2026-12-21",
+        "until": null,
+        "setting": "IBS < 0.1 at 15:55 NY, out IBS > 0.7 or after 3 days, only above 200-day MA, 3 ATR stop",
+        "instruments": "NAS100_USD,SPX500_USD",
+        "bot": "run_forex_bot.py --strategy ibs (OANDA_ACCOUNT_ID, forex_ibs.db)",
+        "pr": 50
+      }
     },
     {
       "id": "turn-of-month",
@@ -1413,6 +1421,11 @@
       "ts": "2026-12-21T19:55:23Z",
       "id": "index-mean-reversion",
       "text": "Result: weak (WF Sharpe +1.47, DSR 0.96, PBO 0.52)"
+    },
+    {
+      "ts": "2026-12-21T20:01:50Z",
+      "id": "index-mean-reversion",
+      "text": "Paper forward test started: IBS < 0.1 at 15:55 NY, out IBS > 0.7 or after 3 days, only above 200-day MA, 3 ATR stop on NAS100_USD,SPX500_USD"
     }
   ]
 }

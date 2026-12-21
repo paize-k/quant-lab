@@ -65,8 +65,11 @@ class IBSMeanReversion(BaseStrategy):
         self.reset()
 
     def reset(self) -> None:
-        self.closes: Dict[date, float] = {}
-        self.ranges: Dict[date, float] = {}
+        """Clears the session state but keeps the daily history: the live bot
+        calls reset() at start-up, after the runner has seeded it."""
+        if not hasattr(self, "closes"):
+            self.closes: Dict[date, float] = {}
+            self.ranges: Dict[date, float] = {}
         self.day: Optional[date] = None
         self.hi = self.lo = self.last = None
         self.held = 0
