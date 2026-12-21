@@ -56,10 +56,10 @@ def test_attach_prefers_oanda_then_estimate_and_totals():
     assert list(out["open_pnl"]) [:2] == [7.0, 2.0] and pd.isna(out["open_pnl"].iloc[2])
     assert list(out["pnl_source"]) == ["oanda", "estimate", ""]
     t = U.total(out)
-    assert t == {"pnl": 9.0, "estimated": True, "n": 3}
+    assert t == {"pnl": 9.0, "estimated": True, "n": 3, "closed_at_broker": 0}
     assert U.total(U.attach(held(("a", "long", 1.0, 10)), {"a": 3.0}, {}))["estimated"] is False
     empty = U.attach(held().reindex(columns=["client_id", "side", "fill", "open_qty", "status"]), None, {})
-    assert U.total(empty) == {"pnl": 0.0, "estimated": False, "n": 0}
+    assert U.total(empty) == {"pnl": 0.0, "estimated": False, "n": 0, "closed_at_broker": 0}
 
 
 def test_dashboard_shows_open_pnl_estimate_without_oanda(tmp_path, monkeypatch):
@@ -85,3 +85,19 @@ def test_dashboard_shows_open_pnl_estimate_without_oanda(tmp_path, monkeypatch):
     text = " ".join(h.value for h in at.get("html")) + " ".join(m.value for m in at.markdown)
     assert "Open P&amp;L" in text or "Open P&L" in text
     assert "+2.50" in text and "estimate, last bar" in text
+
+
+def test_trade_closed_at_oanda_is_not_counted_as_open():
+    """The EUR/USD hybrid case (21 Dec): the kill switch stopped the bot, OANDA
+    then closed the trade, and the bot's file still says open."""
+    h = held(("gone", "long", 1.1, 1000), ("live", "long", 1.1, 1000)).assign(source="oanda-practice")
+    out = U.attach(h, {"live": 4.0}, {"gone": 19.03, "live": 3.0})
+    assert list(out["pnl_source"]) == [U.CLOSED_AT_BROKER, "oanda"]
+    assert U.total(out) == {"pnl": 4.0, "estimated": False, "n": 1, "closed_at_broker": 1}
+    only_gone = U.attach(h.iloc[:1], {}, {"gone": 19.03})
+    assert U.total(only_gone) == {"pnl": 0.0, "estimated": False, "n": 0, "closed_at_broker": 1}
+    # OANDA not reachable: we can't tell, so keep the estimate
+    assert list(U.attach(h, None, {"gone": 19.03, "live": 3.0})["pnl_source"]) == ["estimate", "estimate"]
+    # paper orders are never judged against OANDA
+    paper = h.assign(source="paper-synthetic")
+    assert list(U.attach(paper, {}, {"gone": 1.0, "live": 2.0})["pnl_source"]) == ["estimate", "estimate"]

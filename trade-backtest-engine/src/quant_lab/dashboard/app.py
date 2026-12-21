@@ -226,6 +226,11 @@ def open_pnl_kpi(t: dict, label: str = "Open P&L", small: bool = False) -> str:
     return T.kpi(label, money(t["pnl"], True), note, T.signed_class(t["pnl"]), small=small)
 
 
+STALE_NOTE = ("OANDA no longer has this trade open (it closed while the bot wasn't running), so it is left "
+              "out of open P&L. The bot's own record still says open: start the bot, or use Repair on the "
+              "PC's Control tab, to bring it in line.")
+
+
 def sum_open(ts: list) -> dict:
     vals = [t["pnl"] for t in ts if t["pnl"] is not None]
     return {"pnl": sum(vals) if vals else None, "estimated": any(t["estimated"] for t in ts),
@@ -286,6 +291,9 @@ def bot_card(bot: str, s: dict, m: dict, opens: pd.DataFrame, open_t: dict) -> N
              + T.kpi("Open trades", f"{pos['n']}", f"last bar {local(kv.get('last_bar_ts'), TZ)[:12]}", small=True)
              + (open_pnl_kpi(open_t, small=True) if pos["n"] else "")
              + "</div>")
+        if open_t.get("closed_at_broker"):
+            html(f'<div style="margin-top:10px">{T.badge(P, "warning", "Closed at OANDA, not recorded")}</div>'
+                 f'<div class="ql-note" style="margin-top:4px">{STALE_NOTE}</div>')
         why = D.state_mismatch(s["state"], opens)
         if why:
             html(f'<div style="margin-top:10px">{T.badge(P, "warning", "State out of sync")}</div>'
@@ -612,7 +620,7 @@ def overview() -> None:
     rows = overview_rows()
     total = sum(r["m"]["net_pnl"] or 0 for r in rows)
     today = sum(r["m"]["today_pnl"] or 0 for r in rows)
-    n_open = sum(r["pos"]["n"] for r in rows)
+    n_open = sum(r["open"]["n"] for r in rows)
     open_all = sum_open([r["open"] for r in rows])
     html(f'<div class="ql-row"><div class="ql-title">Overview</div>'
          f'<div class="ql-meta">Updated {datetime.now().strftime("%H:%M:%S")}</div></div>'
@@ -652,6 +660,9 @@ def overview() -> None:
                      + T.kpi("Today", money(m["today_pnl"], True), cls=T.signed_class(m["today_pnl"]), small=True)
                      + (open_pnl_kpi(r["open"], small=True) if pos["n"] else "")
                      + "</div>")
+                if r["open"].get("closed_at_broker"):
+                    st.html(f'<div style="margin-top:8px">{T.badge(P, "warning", "Closed at OANDA, not recorded")}</div>'
+                            f'<div class="ql-note" style="margin-top:4px">{STALE_NOTE}</div>')
                 if r["locked"]:
                     st.html(f'<div style="margin-top:8px">{T.badge(P, "warning", "Entries locked: " + str(r["locked"]))}</div>')
 
