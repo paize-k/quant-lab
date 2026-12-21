@@ -7,8 +7,8 @@ changes nothing unless --apply:
     python sync_broker_closes.py --db forex_state.db --apply   # book them (a .bak is saved first)
 
 Only use --apply on a file whose bot is NOT running. A running bot books its
-own closes within seconds, so anything this finds for a running bot is not a
-real gap. Only GET requests go to OANDA. Details:
+own closes when its next bar closes (up to an hour for the H1 gold bot), so a
+close it finds for a running bot is usually just waiting for that. Only GET requests go to OANDA. Details:
 src/quant_lab/forex/execution/sync_closes.py
 """
 

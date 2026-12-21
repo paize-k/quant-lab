@@ -226,9 +226,19 @@ def open_pnl_kpi(t: dict, label: str = "Open P&L", small: bool = False) -> str:
     return T.kpi(label, money(t["pnl"], True), note, T.signed_class(t["pnl"]), small=small)
 
 
-STALE_NOTE = ("OANDA no longer has this trade open (it closed while the bot wasn't running), so it is left "
-              "out of open P&L. The bot's own record still says open: start the bot, or use Repair on the "
-              "PC's Control tab, to bring it in line.")
+def closed_badge(s: dict, db_name: str) -> str:
+    """Badge + note for an order OANDA has closed but the bot hasn't booked.
+    A live bot books it itself when its next bar closes (up to an hour for
+    the H1 gold bot); a stopped one needs sync_broker_closes.py."""
+    if health(s, db_name)[1] == "Live":
+        return (f'<div style="margin-top:8px">{T.badge(P, "primary", "Closed at OANDA, booking at next bar")}</div>'
+                '<div class="ql-note" style="margin-top:4px">OANDA has closed this trade. The bot collects its '
+                'fills when its next bar closes and will book it then, so it is already left out of open P&amp;L. '
+                'Nothing to do.</div>')
+    return (f'<div style="margin-top:8px">{T.badge(P, "warning", "Closed at OANDA, not recorded")}</div>'
+            '<div class="ql-note" style="margin-top:4px">OANDA has closed this trade, but the bot isn\'t running '
+            'to book it, so its record still says open (left out of open P&amp;L). To book it: '
+            '<code>python sync_broker_closes.py --db ' + escape(db_name) + ' --apply</code></div>')
 
 
 def sum_open(ts: list) -> dict:
@@ -292,8 +302,7 @@ def bot_card(bot: str, s: dict, m: dict, opens: pd.DataFrame, open_t: dict) -> N
              + (open_pnl_kpi(open_t, small=True) if pos["n"] else "")
              + "</div>")
         if open_t.get("closed_at_broker"):
-            html(f'<div style="margin-top:10px">{T.badge(P, "warning", "Closed at OANDA, not recorded")}</div>'
-                 f'<div class="ql-note" style="margin-top:4px">{STALE_NOTE}</div>')
+            html(closed_badge(s, db_name))
         why = D.state_mismatch(s["state"], opens)
         if why:
             html(f'<div style="margin-top:10px">{T.badge(P, "warning", "State out of sync")}</div>'
@@ -663,8 +672,7 @@ def overview() -> None:
                      + (open_pnl_kpi(r["open"], small=True) if pos["n"] else "")
                      + "</div>")
                 if r["open"].get("closed_at_broker"):
-                    st.html(f'<div style="margin-top:8px">{T.badge(P, "warning", "Closed at OANDA, not recorded")}</div>'
-                            f'<div class="ql-note" style="margin-top:4px">{STALE_NOTE}</div>')
+                    st.html(closed_badge(r["status"], db_name_))
                 if r["locked"]:
                     st.html(f'<div style="margin-top:8px">{T.badge(P, "warning", "Entries locked: " + str(r["locked"]))}</div>')
 

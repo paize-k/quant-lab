@@ -101,3 +101,16 @@ def test_trade_closed_at_oanda_is_not_counted_as_open():
     # paper orders are never judged against OANDA
     paper = h.assign(source="paper-synthetic")
     assert list(U.attach(paper, {}, {"gone": 1.0, "live": 2.0})["pnl_source"]) == ["estimate", "estimate"]
+
+
+def test_account_map_matches_the_bot_launcher():
+    """Every strategy with its own state file must map to the account env var
+    run_forex_bot.py trades it on, or open P&L / sync would ask the wrong account."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    import run_forex_bot as R
+    for strat in R.OWN_DB:
+        db = R.default_db(strat, "forex_state.db")
+        assert U.ACCOUNT_ENV.get(db) == R.DEFAULTS[strat][3], strat
+    assert U.ACCOUNT_ENV["forex_state.db"] == R.FALLBACK[3]

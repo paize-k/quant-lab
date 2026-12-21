@@ -37,7 +37,9 @@ CLOSED_AT_BROKER = "closed at OANDA"
 
 # Which OANDA (sub-)account each bot's state file trades on (run_forex_bot.py).
 ACCOUNT_ENV = {"forex_state.db": "OANDA_ACCOUNT_ID", "forex_donchian.db": "OANDA_DONCHIAN_ACCOUNT_ID",
-               "forex_orb.db": "OANDA_ORB_ACCOUNT_ID", "forex_gold.db": "OANDA_GOLD_ACCOUNT_ID"}
+               "forex_orb.db": "OANDA_ORB_ACCOUNT_ID", "forex_gold.db": "OANDA_GOLD_ACCOUNT_ID",
+               "forex_ibs.db": "OANDA_ACCOUNT_ID"}   # IBS reuses the stopped hybrid bot's account
+# Must match run_forex_bot.DEFAULTS (tests/dashboard/test_unrealised.py checks it).
 
 
 def credentials(db_name: str, env: Optional[Mapping[str, str]] = None) -> Optional[Dict[str, str]]:
