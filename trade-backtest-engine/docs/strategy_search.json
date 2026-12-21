@@ -723,6 +723,21 @@
       "note": "0/27 net positive; video rule +1.03 bps mid, -0.30 net; beats same-hour random 30/30 but below spread; other majors lose",
       "pr": 43,
       "report": "reports/candle.txt"
+    },
+    {
+      "id": "gold-news",
+      "name": "Gold around US news (CPI, NFP, PCE, FOMC): follow or fade the first move, enter 5+ min after",
+      "status": "testing",
+      "source": "Praise's idea",
+      "added": "2026-12-21",
+      "tested": null,
+      "data": "OANDA XAU/USD 1-min bid/ask",
+      "why": "Praise asked; Alpha bans trading within 5 min of news",
+      "rank": null,
+      "metrics": {},
+      "note": "news_lab.py on the PC",
+      "pr": null,
+      "report": null
     }
   ],
   "activity": [
@@ -1145,6 +1160,16 @@
       "ts": "2026-12-16T15:57:28Z",
       "id": "adaptive-candle",
       "text": "Result: no edge (WF Sharpe -0.77, DSR 0.01, PBO 0.89)"
+    },
+    {
+      "ts": "2026-12-21T13:56:53Z",
+      "id": "gold-news",
+      "text": "Queued: Gold around US news (CPI, NFP, PCE, FOMC): follow or fade the first move, enter 5+ min after"
+    },
+    {
+      "ts": "2026-12-21T13:56:53Z",
+      "id": "gold-news",
+      "text": "Started testing: news_lab.py on the PC"
     }
   ]
 }
