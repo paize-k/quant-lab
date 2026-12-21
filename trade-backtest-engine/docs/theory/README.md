@@ -33,6 +33,7 @@ lives.
 | [Adaptive candle pattern (EUR/USD 1h)](strategy-adaptive-candle.md) | Ranking candle parts against the last 5 days, same-hour random baselines, a real but sub-spread signal |
 | [Gold around US news](strategy-gold-news.md) | Follow vs fade the first move after CPI/NFP/PCE/FOMC, news spreads, same-clock-time baselines |
 | [Intraday index momentum and gap fade](strategy-intraday-momentum.md) | Gao et al. (2018) last-half-hour momentum and the overnight gap fade as equations, local-time sessions across daylight saving, why a ~1 bp academic edge can't pay a CFD spread |
+| [The dollar around the FX fixes](strategy-fx-fix-flow.md) | Krohn-Mueller-Whelan (2024) dollar drift into the ECB and London 4pm fixes, London-time windows across daylight saving, why a real 1.3 bp daily effect loses to a 1.5 bp spread |
 | [Multi-asset trend on CFDs](strategy-multi-asset-trend.md) | Time-series momentum with vol sizing as equations, CFD funding vs futures, why financing on large notional turns a real signal negative |
 | [Research anomalies, round 2](strategy-anomalies.md) | IBS and RSI(2) mean reversion, deciding before the close, turn of the month, volatility-managed exposure vs equal-leverage buy-and-hold, FX carry, pre-FOMC drift, why combining weak pieces didn't help |
 | [Sequential SMT](strategy-ssmt.md) | Quarterly-theory cycles in New York time, SMT divergence as an equation, why a common pattern carries little information, a random-time baseline that doesn't peek at the future, costs in R with tight stops, the before-the-news sub-test |
