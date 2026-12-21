@@ -57,3 +57,7 @@ the Telegram copy lines covers this.
   - seeded closes being replaced by live sessions
 - `run_forex_bot.py`: `IBS_FROZEN`, the account default and `seed_daily`.
 - The dashboard's Control tab and kill switch list `ibs`.
+
+## Stale-price check (added after go-live)
+
+Every bot refuses new entries when its last OANDA price is more than 2 seconds old. On the PC that happens on about 3% of 5-minute bars (56 of 1,704 for the ORB bot since 16 Dec). ORB has dozens of chances a day, but IBS decides once, on the bar closing at 15:55 New York, so a 3% block rate would quietly skip about one trade in 33. The IBS bot therefore accepts a price up to 30 seconds old (`IBS_STALE_FEED_SECONDS` in `run_forex_bot.py`). For a market order placed once a day, a 30-second-old quote changes nothing that matters. Other bots keep 2 seconds.
