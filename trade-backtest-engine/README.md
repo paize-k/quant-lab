@@ -30,6 +30,8 @@ Two isolated engines are being added on top of the research backtester:
 
 **Dashboard:** `pip install -e ".[dashboard]"` once, then `python run_dashboard.py` opens a local web page to start/stop the bots and watch their state, positions, signals, orders, rejections and P&L, and to read the HTML backtest reports. See `docs/theory/milestone-4b-dashboard.md`.
 
+**On your phone:** `python run_dashboard.py --phone` runs a read-only, password-protected copy on port 8502 with an Overview of every bot and the memecoin collector; `tailscale serve --bg 8502` makes it reachable from your phone only. See `docs/theory/phone-dashboard.md`.
+
 ## Current Results
 (Coming soon)
 

@@ -1,8 +1,10 @@
 """Quant Lab bot dashboard (Streamlit).
 
 Start it with ``python run_dashboard.py`` (from ``trade-backtest-engine/``);
-it opens http://localhost:8501 in your browser. Four tabs:
+it opens http://localhost:8501 in your browser. Five tabs:
 
+* **Overview**  one phone-sized card per bot across every state database,
+  plus the memecoin collector's health. The first thing to check.
 * **Monitor**  state, positions, P&L, bars and signals, orders, rejections and
   the event log of every bot in a state database. Refreshes itself.
 * **Control**  start a forex or futures bot, stop it, read its log, and the
@@ -14,6 +16,12 @@ it opens http://localhost:8501 in your browser. Four tabs:
 Streamlit re-runs this file top to bottom on every click; functions marked
 ``@st.fragment(run_every=...)`` re-run on their own timer, which is how the
 monitor stays live without reloading the page.
+
+``python run_dashboard.py --phone`` runs a second copy in *read-only* mode
+(``QL_DASHBOARD_READONLY=1``) for viewing on a phone through Tailscale: no
+Control tab, no clean-up or repair buttons, and a password
+(``QL_DASHBOARD_PASSWORD``) before anything is shown. See
+docs/theory/phone-dashboard.md.
 """
 
 from __future__ import annotations
@@ -27,7 +35,9 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from quant_lab.dashboard import auth as A
 from quant_lab.dashboard import data as D
+from quant_lab.dashboard import memecoin as MC
 from quant_lab.dashboard import theme as T
 from quant_lab.core.live.repair import describe as describe_repair, repair as repair_db
 from quant_lab.research import lab_progress as LP
@@ -39,10 +49,44 @@ from quant_lab.dashboard.processes import (
 )
 
 WORKDIR = Path(os.environ.get("QL_DASHBOARD_DIR") or Path(__file__).resolve().parents[3]).resolve()
+READ_ONLY = os.environ.get("QL_DASHBOARD_READONLY") == "1"
+PASSWORD = os.environ.get("QL_DASHBOARD_PASSWORD") or None
 
-st.set_page_config(page_title="Quant Lab bots", page_icon="📈", layout="wide")
+st.set_page_config(page_title="Quant Lab bots", page_icon="📈", layout="wide",
+                   initial_sidebar_state="collapsed" if READ_ONLY else "auto")
 P = T.palette(getattr(getattr(st.context, "theme", None), "type", None))
 st.html(T.css(P))
+
+
+def require_password() -> None:
+    """Stop the page here until the right password (or remember key) is given.
+    Only active when a password is configured; the --phone launcher refuses
+    to start without one."""
+    if not PASSWORD or st.session_state.get("authed"):
+        return
+    if A.key_ok(st.query_params.get("key"), PASSWORD):
+        st.session_state["authed"] = True
+        return
+    html('<div class="ql-eyebrow">Quant Lab</div><div class="ql-title">Bot dashboard</div>')
+    with st.form("login"):
+        given = st.text_input("Password", type="password")
+        go = st.form_submit_button("Open", type="primary")
+    if go:
+        if A.password_ok(given, PASSWORD):
+            st.session_state["authed"] = True
+            st.query_params["key"] = A.remember_key(PASSWORD)
+            st.rerun()
+        import time
+        time.sleep(1.5)                     # slows down guessing
+        st.error("Wrong password.")
+    st.stop()
+
+
+def html(markup: str) -> None:
+    st.markdown(markup, unsafe_allow_html=True)
+
+
+require_password()
 
 
 @st.cache_resource
@@ -76,10 +120,6 @@ def money(x, sign: bool = False) -> str:
     if x is None:
         return "–"
     return f"{x:+,.2f}" if sign and abs(x) >= 0.005 else f"{x:,.2f}"
-
-
-def html(markup: str) -> None:
-    st.markdown(markup, unsafe_allow_html=True)
 
 
 def section(title: str, note: str = "") -> None:
@@ -165,11 +205,20 @@ with st.sidebar:
     REFRESH = st.select_slider("Auto-refresh", options=[0, 5, 10, 30, 60], value=10,
                                format_func=lambda s: "off" if s == 0 else f"{s}s")
     st.divider()
-    html('<div class="ql-note">Read-only: the dashboard never writes a bot\'s database, except the '
-         'paper clean-up and the fill repair, which back it up first.</div>')
+    if READ_ONLY:
+        html('<div class="ql-note">Phone view, read-only: nothing here can start, stop or change a bot '
+             'or its files. Use the dashboard on the PC for that.</div>')
+    else:
+        html('<div class="ql-note">Read-only: the dashboard never writes a bot\'s database, except the '
+             'paper clean-up and the fill repair, which back it up first.</div>')
 DB = WORKDIR / db_name
 
-tab_mon, tab_search, tab_ctl, tab_rep = st.tabs(["Monitor", "Strategy search", "Control", "Reports"])
+if READ_ONLY:
+    tab_over, tab_mon, tab_search, tab_rep = st.tabs(["Overview", "Monitor", "Strategy search", "Reports"])
+    tab_ctl = None
+else:
+    tab_over, tab_mon, tab_search, tab_ctl, tab_rep = st.tabs(
+        ["Overview", "Monitor", "Strategy search", "Control", "Reports"])
 
 
 # ================================================================ monitor
@@ -395,7 +444,7 @@ def monitor() -> None:
 
     if st.session_state.get("cleared"):
         st.success(st.session_state["cleared"])
-    paper_ids = D.paper_results(DB, bot)
+    paper_ids = [] if READ_ONLY else D.paper_results(DB, bot)
     if paper_ids:
         cleanup(bot, len(paper_ids))
 
@@ -432,6 +481,124 @@ def cleanup(bot: str, n: int) -> None:
 
 with tab_mon:
     monitor()
+
+
+# ================================================================ overview (phone first)
+DB_LABELS = {"forex_state.db": "EUR/USD hybrid", "forex_donchian.db": "Donchian trend",
+             "forex_orb.db": "ORB Nasdaq + S&P", "forex_gold.db": "Gold breakout",
+             "futures_state.db": "Futures"}
+
+
+def overview_rows() -> list:
+    """Every bot in every state file, broker results only (paper replays
+    can't make a live bot look better or worse here)."""
+    rows = []
+    runs = manager().runs()
+    for db in D.find_state_dbs(WORKDIR):
+        for bot in D.list_bots(db):
+            s = bot_status(db, bot, runs)
+            t = D.in_view(D.trades(db, bot), D.VIEW_BROKER)
+            o = D.in_view(D.open_positions(db, bot), D.VIEW_BROKER)
+            ds = pd.Timestamp(s["kv"]["trading_day"], tz="UTC") if s["kv"].get("trading_day") else None
+            rows.append({"db": db.name, "bot": bot, "status": s, "m": D.summary(t, ds),
+                         "pos": D.position_label(o), "halted": s["state"] == "halted",
+                         "locked": s["kv"].get("lock_reason")})
+    return rows
+
+
+DB_BARS = {"forex_state.db": "M15", "forex_donchian.db": "H4", "forex_orb.db": "M5", "forex_gold.db": "H1"}
+BAR_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "H1": 3600, "H4": 4 * 3600}
+
+
+def health(s: dict, db: str = "") -> tuple:
+    """(badge style, text) for how alive a bot looks, judged by its last event.
+    The bots write one line per closed bar, so silence for three bars
+    usually means the process or the PC stopped (or the market is shut:
+    weekends show as quiet too, which is true)."""
+    if s["state"] == "halted":
+        return "danger", "Halted"
+    if s["state"] not in D.ACTIVE_STATES:
+        return "neutral", "Stopped"
+    if s["last"] is None:
+        return "neutral", "No events"
+    quiet = (datetime.now(timezone.utc) - s["last"]).total_seconds()
+    limit = 3 * BAR_SECONDS.get(DB_BARS.get(db, ""), 4 * 3600)     # three missed bars
+    return ("success", "Live") if quiet <= limit else ("warning", f"Quiet {ago(s['last'])[:-4]}")
+
+
+def collector_card() -> None:
+    db = MC.default_db(WORKDIR)
+    c = MC.status(db)
+    style, label = MC.STATUS[c["status"]]
+    with st.container(key="card_memecoin"):
+        st.html(f'<div class="ql-row"><span class="ql-bot">Memecoin collector</span>{T.badge(P, style, label)}</div>')
+        if c["status"] == "missing":
+            st.html(f'<div class="ql-note" style="margin-top:6px">Looked for <code>{escape(str(db))}</code>. '
+                 'Set <code>QL_MEMECOIN_DB</code> in .env if it lives somewhere else.</div>')
+            return
+        beat = "never" if c["last_beat"] is None else ago(c["last_beat"])
+        started = "" if c["started"] is None else f" · started {local(c['started'], TZ)[:12]}"
+        st.html(f'<div class="ql-meta" style="margin-top:4px">last heartbeat {beat}{started}</div>'
+             '<div class="ql-grid">'
+             + T.kpi("New coins, 1 h", f"{c['coins_1h']:,}", f"{c['coins_24h']:,} in 24 h", small=True)
+             + T.kpi("Graduated, 24 h", f"{c['grads_24h']:,}", "moved to the DEX", small=True)
+             + T.kpi("Coins recorded", f"{c['coins']:,}", f"{c['size_mb'] / 1000:.1f} GB database", small=True)
+             + T.kpi("Last price snapshot", "–" if c["last_snapshot"] is None else ago(c["last_snapshot"]),
+                     f"{c['snapshots']:,} in total", small=True)
+             + "</div>")
+        if c["warnings_24h"]:
+            t, kind = c["last_warning"]
+            st.html(f'<div class="ql-note" style="margin-top:8px">{c["warnings_24h"]} warning'
+                    f'{"s" if c["warnings_24h"] != 1 else ""} in 24 h, '
+                 f'latest {escape(kind)} {ago(t)}</div>')
+
+
+@st.fragment(run_every=REFRESH or None)
+def overview() -> None:
+    rows = overview_rows()
+    total = sum(r["m"]["net_pnl"] or 0 for r in rows)
+    today = sum(r["m"]["today_pnl"] or 0 for r in rows)
+    n_open = sum(r["pos"]["n"] for r in rows)
+    html(f'<div class="ql-row"><div class="ql-title">Overview</div>'
+         f'<div class="ql-meta">Updated {datetime.now().strftime("%H:%M:%S")}</div></div>'
+         '<div class="ql-note">Broker results only (OANDA practice). Money in each account\'s currency.</div>')
+    with st.container(key="card_over_total"):
+        st.html('<div class="ql-grid ql-grid-3">'
+             + T.kpi("Net P&L, all bots", money(total, True), "closed trades", T.signed_class(total))
+             + T.kpi("Today", money(today, True), "since each bot's day began", T.signed_class(today))
+             + T.kpi("Open trades", f"{n_open}", f"{len(rows)} bot{'s' if len(rows) != 1 else ''}")
+             + "</div>")
+    top = st.columns([3, 2])
+    with top[0]:
+        collector_card()
+    if not rows:
+        st.info("No bot has written a state database in this folder yet.")
+        return
+    groups: dict = {}
+    for r in rows:
+        groups.setdefault(r["db"], []).append(r)
+    for db_name_, group in groups.items():
+        st.html(f'<div class="ql-eyebrow" style="margin-top:14px">{escape(DB_LABELS.get(db_name_, db_name_))}'
+             f' · {escape(db_name_)}</div>')
+        cols = st.columns(3)       # side by side on a PC; a phone stacks them
+        for i, r in enumerate(group):
+            style, text = health(r["status"], db_name_)
+            m, pos = r["m"], r["pos"]
+            with cols[i % 3], st.container(key=f"card_over_{db_name_}_{r['bot']}".replace(".", "_")):
+                st.html(f'<div class="ql-row"><span class="ql-bot">{escape(r["bot"])}</span>'
+                     f'<span>{T.badge(P, pos["style"], pos["text"])} {T.badge(P, style, text)}</span></div>'
+                     f'<div class="ql-meta" style="margin-top:4px">last event {ago(r["status"]["last"])}'
+                     f' · {m["trades"]} closed trades</div>'
+                     '<div class="ql-grid">'
+                     + T.kpi("Net P&L", money(m["net_pnl"], True), cls=T.signed_class(m["net_pnl"]), small=True)
+                     + T.kpi("Today", money(m["today_pnl"], True), cls=T.signed_class(m["today_pnl"]), small=True)
+                     + "</div>")
+                if r["locked"]:
+                    st.html(f'<div style="margin-top:8px">{T.badge(P, "warning", "Entries locked: " + str(r["locked"]))}</div>')
+
+
+with tab_over:
+    overview()
 
 
 # ================================================================ control
@@ -526,110 +693,111 @@ def repair_panel() -> None:
                        "Now start the bot(s) again so they re-check their positions with OANDA.")
 
 
-with tab_ctl:
-    html('<div class="ql-eyebrow">Start and stop</div><div class="ql-title">Control</div>'
-         '<div class="ql-sub">Runs the same scripts you use in a terminal, in this folder, so they read '
-         '<code>.env</code> themselves. Stop works like Ctrl+C: open positions keep their stop orders at '
-         'the broker. The real-money server (<code>--live</code>) is not available here.</div>')
-    st.write("")
-    fx, fu = st.columns(2, gap="medium")
-    with fx, st.container(key="card_fx"):
-        section("Forex bot", "OANDA")
-        f1, f2 = st.columns(2)
-        fx_strat = f1.selectbox("Strategy", FOREX_STRATEGIES, index=FOREX_STRATEGIES.index("hybrid"),
-                                key="fx_strat", help="donchian = the H4 trend bot with macro filters; "
-                                                     "orb = the 5-minute opening range breakout paper test "
-                                                     "on Nasdaq + S&P; gold = the hourly gold session "
-                                                     "breakout for the prop copy alerts. Each on its own "
-                                                     "OANDA sub-account and database")
-        fx_mode = f2.selectbox("Mode", ["paper, synthetic data", "paper, live OANDA prices",
-                                        "OANDA practice account"], key="fx_mode")
-        # widget keys include the strategy so its defaults (basket, H4, own database) load on switch
-        pairs = st.text_input("Pairs (comma separated)",
-                              STRATEGY_PAIRS.get(fx_strat, "EUR_USD"), key=f"fx_pairs_{fx_strat}")
-        f3, f4, f5 = st.columns(3)
-        g_def = STRATEGY_GRANULARITY.get(fx_strat, "M15")
-        gran = f3.selectbox("Bar size", GRANULARITIES, index=GRANULARITIES.index(g_def), key=f"fx_gran_{fx_strat}")
-        fx_days = f4.number_input("Synthetic days", 1, 3650, 30, key="fx_days",
-                                  disabled=fx_mode != "paper, synthetic data")
-        fx_bal = f5.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fx_bal",
-                                 disabled=fx_mode == "OANDA practice account")
-        broker = "oanda" if fx_mode == "OANDA practice account" else "paper"
-        data = "synthetic" if fx_mode == "paper, synthetic data" else "oanda"
-        fx_db = st.text_input("Database", forex_default_db(fx_strat, broker, data),
-                              key=f"fx_db_{fx_strat}_{broker}_{data}",
-                              help="each bot and mode has its own file so results never mix")
-        if broker == "oanda" and fx_strat == "donchian":
-            st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_DONCHIAN_ACCOUNT_ID` "
-                    "(set it in .env). Macro filters carry, DXY, COT and events are on.")
-        elif broker == "oanda" and fx_strat == "orb":
-            st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_ORB_ACCOUNT_ID` "
-                    "(set it in .env). One trade a day per index at most, between 09:45 and 12:00 "
-                    "New York, always flat by 16:00. Leave it running all day: it can't trade a "
-                    "session it was off for.")
-        elif broker == "oanda" and fx_strat == "gold":
-            st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_GOLD_ACCOUNT_ID` "
-                    "(set it in .env). At most one trade a day, entered 03:00-08:00 New York, always "
-                    "flat by 16:00. No proven edge: it exists to send copyable alerts.")
-        elif fx_strat in ("orb", "gold") and data == "synthetic":
-            st.caption("Synthetic data is FX-shaped, so prices look odd for an index; it only checks "
-                       "the plumbing. Use live OANDA prices for a real paper run.")
-        elif broker == "oanda":
-            st.info("Sends real orders to your OANDA **practice** account.")
-        start_ui(lambda: forex_command(pairs, fx_strat, broker, data, gran, fx_days, fx_bal, fx_db), "fx")
-    with fu, st.container(key="card_fu"):
-        section("Futures bot", "CME micros")
-        g1, g2, g3 = st.columns(3)
-        fu_sym = g1.selectbox("Symbol", FUTURES_SYMBOLS, key="fu_sym")
-        fu_strat = g2.selectbox("Strategy", FUTURES_STRATEGIES, key="fu_strat")
-        fu_broker = g3.selectbox("Broker", FUTURES_BROKERS, key="fu_broker",
-                                 help="paper = synthetic replay; ib = IB Gateway (start it first)")
-        g4, g5, g6 = st.columns(3)
-        mins = g4.number_input("Bar minutes", 1, 60, 5, key="fu_min")
-        fu_days = g5.number_input("Synthetic days", 1, 3650, 20, key="fu_days", disabled=fu_broker != "paper")
-        fu_bal = g6.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fu_bal",
-                                 disabled=fu_broker != "paper")
-        g7, g8 = st.columns(2)
-        fu_db = g7.text_input("Database", FUTURES_DBS[fu_broker], key=f"fu_db_{fu_broker}")
-        port = g8.number_input("IB API port", 1, 65535, 4002, key="fu_port", disabled=fu_broker != "ib")
-        if fu_broker == "ib":
-            st.info("Needs IB Gateway running and `pip install ib_async`. Port 4002 is Gateway's paper port.")
-        start_ui(lambda: futures_command(fu_sym, fu_strat, fu_broker, fu_days, mins, fu_bal, fu_db, port), "fu")
+if not READ_ONLY:   # the phone view never starts, stops or changes anything
+    with tab_ctl:
+        html('<div class="ql-eyebrow">Start and stop</div><div class="ql-title">Control</div>'
+             '<div class="ql-sub">Runs the same scripts you use in a terminal, in this folder, so they read '
+             '<code>.env</code> themselves. Stop works like Ctrl+C: open positions keep their stop orders at '
+             'the broker. The real-money server (<code>--live</code>) is not available here.</div>')
+        st.write("")
+        fx, fu = st.columns(2, gap="medium")
+        with fx, st.container(key="card_fx"):
+            section("Forex bot", "OANDA")
+            f1, f2 = st.columns(2)
+            fx_strat = f1.selectbox("Strategy", FOREX_STRATEGIES, index=FOREX_STRATEGIES.index("hybrid"),
+                                    key="fx_strat", help="donchian = the H4 trend bot with macro filters; "
+                                                         "orb = the 5-minute opening range breakout paper test "
+                                                         "on Nasdaq + S&P; gold = the hourly gold session "
+                                                         "breakout for the prop copy alerts. Each on its own "
+                                                         "OANDA sub-account and database")
+            fx_mode = f2.selectbox("Mode", ["paper, synthetic data", "paper, live OANDA prices",
+                                            "OANDA practice account"], key="fx_mode")
+            # widget keys include the strategy so its defaults (basket, H4, own database) load on switch
+            pairs = st.text_input("Pairs (comma separated)",
+                                  STRATEGY_PAIRS.get(fx_strat, "EUR_USD"), key=f"fx_pairs_{fx_strat}")
+            f3, f4, f5 = st.columns(3)
+            g_def = STRATEGY_GRANULARITY.get(fx_strat, "M15")
+            gran = f3.selectbox("Bar size", GRANULARITIES, index=GRANULARITIES.index(g_def), key=f"fx_gran_{fx_strat}")
+            fx_days = f4.number_input("Synthetic days", 1, 3650, 30, key="fx_days",
+                                      disabled=fx_mode != "paper, synthetic data")
+            fx_bal = f5.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fx_bal",
+                                     disabled=fx_mode == "OANDA practice account")
+            broker = "oanda" if fx_mode == "OANDA practice account" else "paper"
+            data = "synthetic" if fx_mode == "paper, synthetic data" else "oanda"
+            fx_db = st.text_input("Database", forex_default_db(fx_strat, broker, data),
+                                  key=f"fx_db_{fx_strat}_{broker}_{data}",
+                                  help="each bot and mode has its own file so results never mix")
+            if broker == "oanda" and fx_strat == "donchian":
+                st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_DONCHIAN_ACCOUNT_ID` "
+                        "(set it in .env). Macro filters carry, DXY, COT and events are on.")
+            elif broker == "oanda" and fx_strat == "orb":
+                st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_ORB_ACCOUNT_ID` "
+                        "(set it in .env). One trade a day per index at most, between 09:45 and 12:00 "
+                        "New York, always flat by 16:00. Leave it running all day: it can't trade a "
+                        "session it was off for.")
+            elif broker == "oanda" and fx_strat == "gold":
+                st.info("Sends real orders to your OANDA **practice** sub-account `OANDA_GOLD_ACCOUNT_ID` "
+                        "(set it in .env). At most one trade a day, entered 03:00-08:00 New York, always "
+                        "flat by 16:00. No proven edge: it exists to send copyable alerts.")
+            elif fx_strat in ("orb", "gold") and data == "synthetic":
+                st.caption("Synthetic data is FX-shaped, so prices look odd for an index; it only checks "
+                           "the plumbing. Use live OANDA prices for a real paper run.")
+            elif broker == "oanda":
+                st.info("Sends real orders to your OANDA **practice** account.")
+            start_ui(lambda: forex_command(pairs, fx_strat, broker, data, gran, fx_days, fx_bal, fx_db), "fx")
+        with fu, st.container(key="card_fu"):
+            section("Futures bot", "CME micros")
+            g1, g2, g3 = st.columns(3)
+            fu_sym = g1.selectbox("Symbol", FUTURES_SYMBOLS, key="fu_sym")
+            fu_strat = g2.selectbox("Strategy", FUTURES_STRATEGIES, key="fu_strat")
+            fu_broker = g3.selectbox("Broker", FUTURES_BROKERS, key="fu_broker",
+                                     help="paper = synthetic replay; ib = IB Gateway (start it first)")
+            g4, g5, g6 = st.columns(3)
+            mins = g4.number_input("Bar minutes", 1, 60, 5, key="fu_min")
+            fu_days = g5.number_input("Synthetic days", 1, 3650, 20, key="fu_days", disabled=fu_broker != "paper")
+            fu_bal = g6.number_input("Paper balance", 1000.0, 1e8, 100_000.0, step=1000.0, format="%.0f", key="fu_bal",
+                                     disabled=fu_broker != "paper")
+            g7, g8 = st.columns(2)
+            fu_db = g7.text_input("Database", FUTURES_DBS[fu_broker], key=f"fu_db_{fu_broker}")
+            port = g8.number_input("IB API port", 1, 65535, 4002, key="fu_port", disabled=fu_broker != "ib")
+            if fu_broker == "ib":
+                st.info("Needs IB Gateway running and `pip install ib_async`. Port 4002 is Gateway's paper port.")
+            start_ui(lambda: futures_command(fu_sym, fu_strat, fu_broker, fu_days, mins, fu_bal, fu_db, port), "fu")
 
-    runs_panel()
+        runs_panel()
 
-    st.write("")
-    repair_panel()
+        st.write("")
+        repair_panel()
 
-    st.write("")
-    with st.expander("Kill switch: flatten, cancel and halt", icon=":material/emergency_home:"):
-        st.write("Stops the bot if it was started here, then runs the script with `--kill`: it "
-                 "closes every position the bot holds at the broker, cancels its orders and puts it "
-                 "in `halted`. Use it when something is wrong, not to end a normal session.")
-        k1, k2 = st.columns(2)
-        kind = k1.radio("Bot", ["forex (OANDA practice)", "forex Donchian (OANDA practice)",
-                                "forex ORB (OANDA practice)", "forex gold (OANDA practice)",
-                                "futures (IB Gateway)"], key="k_kind")
-        k_strat = ("donchian" if "Donchian" in kind else "orb" if "ORB" in kind
-                   else "gold" if "gold" in kind else "hybrid")
-        k_def = STRATEGY_PAIRS.get(k_strat, "EUR_USD") if kind.startswith("forex") else "MES"
-        target = k2.text_input("Pairs / symbol", k_def, key=f"k_sym_{kind}")
-        confirm = st.text_input("Type KILL to confirm", key="k_confirm")
-        if st.button("Run kill switch", disabled=confirm != "KILL", type="primary"):
-            try:
-                cmd = (forex_command(target, k_strat, broker="oanda", kill=True) if kind.startswith("forex")
-                       else futures_command(target.upper(), broker="ib", kill=True))
-            except CommandError as e:
-                st.error(str(e))
-            else:
-                mgr = manager()
-                for r in mgr.runs():
-                    if r.running and r.db == cmd.db and set(r.symbols) & set(cmd.symbols):
-                        mgr.stop(r.id)
-                with st.spinner(cmd.display()):
-                    res = mgr.run_once(cmd)
-                (st.success if res.returncode == 0 else st.error)(f"exit code {res.returncode}")
-                st.code((res.stdout + res.stderr)[-4000:] or "(no output)")
+        st.write("")
+        with st.expander("Kill switch: flatten, cancel and halt", icon=":material/emergency_home:"):
+            st.write("Stops the bot if it was started here, then runs the script with `--kill`: it "
+                     "closes every position the bot holds at the broker, cancels its orders and puts it "
+                     "in `halted`. Use it when something is wrong, not to end a normal session.")
+            k1, k2 = st.columns(2)
+            kind = k1.radio("Bot", ["forex (OANDA practice)", "forex Donchian (OANDA practice)",
+                                    "forex ORB (OANDA practice)", "forex gold (OANDA practice)",
+                                    "futures (IB Gateway)"], key="k_kind")
+            k_strat = ("donchian" if "Donchian" in kind else "orb" if "ORB" in kind
+                       else "gold" if "gold" in kind else "hybrid")
+            k_def = STRATEGY_PAIRS.get(k_strat, "EUR_USD") if kind.startswith("forex") else "MES"
+            target = k2.text_input("Pairs / symbol", k_def, key=f"k_sym_{kind}")
+            confirm = st.text_input("Type KILL to confirm", key="k_confirm")
+            if st.button("Run kill switch", disabled=confirm != "KILL", type="primary"):
+                try:
+                    cmd = (forex_command(target, k_strat, broker="oanda", kill=True) if kind.startswith("forex")
+                           else futures_command(target.upper(), broker="ib", kill=True))
+                except CommandError as e:
+                    st.error(str(e))
+                else:
+                    mgr = manager()
+                    for r in mgr.runs():
+                        if r.running and r.db == cmd.db and set(r.symbols) & set(cmd.symbols):
+                            mgr.stop(r.id)
+                    with st.spinner(cmd.display()):
+                        res = mgr.run_once(cmd)
+                    (st.success if res.returncode == 0 else st.error)(f"exit code {res.returncode}")
+                    st.code((res.stdout + res.stderr)[-4000:] or "(no output)")
 
 
 # ================================================================ reports
