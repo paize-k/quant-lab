@@ -114,3 +114,42 @@ def test_account_map_matches_the_bot_launcher():
         db = R.default_db(strat, "forex_state.db")
         assert U.ACCOUNT_ENV.get(db) == R.DEFAULTS[strat][3], strat
     assert U.ACCOUNT_ENV["forex_state.db"] == R.FALLBACK[3]
+
+
+@pytest.mark.parametrize("readonly", ["0", "1"])
+@pytest.mark.parametrize("last_event", ["recent", "old"])
+def test_closed_at_oanda_badge_renders_on_monitor_and_overview(tmp_path, monkeypatch, readonly, last_event):
+    """Regression: the badge helper once ran before it was defined (NameError
+    on the Monitor tab). Render both tabs with an order OANDA has closed."""
+    from datetime import datetime, timedelta, timezone
+    at_mod = pytest.importorskip("streamlit.testing.v1")
+    s = StateStore(tmp_path / "forex_gold.db", "XAU_USD")
+    s.set(fsm_state="in_position", trading_day="2026-12-21")
+    s.db.execute("INSERT INTO brackets(client_id,bot,symbol,side,order_type,entry_price,stop,legs,open_legs,status,"
+                 "risk_money,fill_price,tag,created,updated,source) VALUES('XAU_USD-1','XAU_USD','XAU_USD',-1,"
+                 "'market',NULL,3662.9,'[[20, null]]','[0]','open',50,3642.54,'','2026-12-21T13:00:00+00:00',"
+                 "'2026-12-21T13:00:00+00:00','oanda-practice')")
+    s.close()
+    if last_event == "recent":       # bot is live: event within the last bar
+        s = StateStore(tmp_path / "forex_gold.db", "XAU_USD")
+        s.log_event("bar", ts=datetime.now(timezone.utc).isoformat(), close=3618.2, signal="exit", state="in_position")
+        s.close()
+    else:                            # silent for a day: treated as not running
+        con = __import__("sqlite3").connect(tmp_path / "forex_gold.db")
+        old = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        con.execute("INSERT INTO events(bot, ts, level, kind, data) VALUES('XAU_USD', ?, 'info', 'bar', "
+                    "'{\"ts\": \"2026-12-20T13:00:00+00:00\", \"close\": 3618.2}')", (old,))
+        con.commit(); con.close()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("QL_DASHBOARD_DIR", str(tmp_path))
+    monkeypatch.setenv("QL_DASHBOARD_READONLY", readonly)
+    monkeypatch.delenv("QL_DASHBOARD_PASSWORD", raising=False)
+    monkeypatch.setenv("QL_MEMECOIN_DB", str(tmp_path / "none.db"))
+    monkeypatch.setattr(U, "credentials", lambda db, env=None: {"token": "t", "account_id": "a"})
+    monkeypatch.setattr(U, "oanda_open_pnl", lambda **k: {})          # OANDA: nothing open
+    at = at_mod.AppTest.from_file(str(__import__("pathlib").Path(U.__file__).with_name("app.py")), default_timeout=60)
+    at.run()
+    assert not at.exception, at.exception
+    text = " ".join(h.value for h in at.get("html")) + " ".join(m.value for m in at.markdown)
+    want = "booking at next bar" if last_event == "recent" else "not recorded"
+    assert text.count(want) >= 2                                     # Monitor card + Overview card
