@@ -63,7 +63,7 @@ def css(p: Dict[str, str]) -> str:
 :root {{ --ql-card:{p['card']}; --ql-border:{p['border']}; --ql-muted:{p['muted']};
         --ql-up:{p['up']}; --ql-down:{p['down']}; --ql-text:{p['text']}; --ql-primary:{p['primary']}; }}
 .stApp {{ background:{p['page']}; }}
-.block-container {{ padding-top:2.2rem; max-width:1480px; }}
+.block-container {{ padding-top:4.4rem !important; max-width:1480px; }}  /* tabs clear of the top bar */
 [class*="st-key-card"] {{ background:var(--ql-card); border:1px solid var(--ql-border);
     border-radius:8px; padding:16px 18px; box-shadow:0 1px 2px rgba(24,36,51,.04); }}
 .ql-eyebrow {{ font-size:.72rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase;
@@ -98,6 +98,22 @@ def css(p: Dict[str, str]) -> str:
 .ql-feed {{ font-size:.85rem; padding:5px 0; border-top:1px solid var(--ql-border); }}
 [data-testid="stSidebar"] .ql-title {{ font-size:1.1rem; }}
 [data-testid="stTabs"] button p {{ font-weight:600; }}
+.ql-grid-3 {{ grid-template-columns:repeat(3,1fr); margin-top:0; }}
+[class*="st-key-card"] {{ margin-bottom:2px; }}
+/* Phones (under 640 px): Streamlit already stacks st.columns; this tightens
+   the page so a bot card fits the screen without zooming. */
+@media (max-width: 640px) {{
+  /* !important: Streamlit's own small-screen rule would win and tuck the tabs under the top bar */
+  .block-container {{ padding:4.4rem .7rem 3rem .7rem !important; }}
+  [class*="st-key-card"] {{ padding:12px 13px; }}
+  .ql-kpi .v {{ font-size:1.3rem; }}
+  .ql-kpi.hero .v {{ font-size:1.8rem; }}
+  .ql-kpi.sm .v {{ font-size:1.05rem; }}
+  .ql-grid {{ gap:8px 12px; }}
+  .ql-grid-3 .ql-kpi .v {{ font-size:1.1rem; }}
+  .ql-title {{ font-size:1.2rem; }}
+  [data-testid="stTabs"] [role="tablist"] {{ overflow-x:auto; scrollbar-width:none; }}
+}}
 </style>"""
 
 
