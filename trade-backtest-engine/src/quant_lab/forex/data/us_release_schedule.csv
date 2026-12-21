@@ -1,0 +1,47 @@
+# Official upcoming US release dates (New York date, 08:30 ET), copied by hand
+# from the agencies' own schedule pages on 2026-12-21, because FRED's release
+# calendar times out from home connections. fetch_macro_data.py adds every
+# future date here to data/macro/calendar.csv. Refresh once a year (each
+# agency posts the next year's schedule in the autumn):
+#   Non-farm payrolls  https://www.bls.gov/schedule/news_release/empsit.htm
+#   CPI                https://www.bls.gov/schedule/news_release/cpi.htm
+#   Retail sales       https://www.census.gov/retail/release_schedule.html (advance report)
+#   GDP                https://www.bea.gov/news/schedule (2027 not published yet)
+name,date
+Non-farm payrolls,2027-01-08
+Non-farm payrolls,2027-02-05
+Non-farm payrolls,2027-03-05
+Non-farm payrolls,2027-04-02
+Non-farm payrolls,2027-05-07
+Non-farm payrolls,2027-06-04
+Non-farm payrolls,2027-07-02
+Non-farm payrolls,2027-08-06
+Non-farm payrolls,2027-09-03
+Non-farm payrolls,2027-10-08
+Non-farm payrolls,2027-11-05
+Non-farm payrolls,2027-12-03
+CPI,2027-01-13
+CPI,2027-02-11
+CPI,2027-03-10
+CPI,2027-04-13
+CPI,2027-05-12
+CPI,2027-06-10
+CPI,2027-07-14
+CPI,2027-08-11
+CPI,2027-09-14
+CPI,2027-10-14
+CPI,2027-11-10
+CPI,2027-12-10
+Retail sales,2027-01-15
+Retail sales,2027-02-17
+Retail sales,2027-03-16
+Retail sales,2027-04-16
+Retail sales,2027-05-14
+Retail sales,2027-06-16
+Retail sales,2027-07-16
+Retail sales,2027-08-16
+Retail sales,2027-09-16
+Retail sales,2027-10-15
+Retail sales,2027-11-16
+Retail sales,2027-12-15
+GDP,2026-12-23

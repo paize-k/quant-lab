@@ -60,3 +60,23 @@ def test_main_runs_later_steps_after_a_failure(fm, tmp_path, monkeypatch):
     monkeypatch.setattr(fm, "load_env", lambda: None)
     assert fm.main(["--out", str(tmp_path)]) == 1
     assert ran == ["rates", "dxy"]
+
+
+def test_schedule_file_fills_upcoming_dates_when_fred_is_down(fm, tmp_path, monkeypatch):
+    soon = date.today() + timedelta(days=20)
+    sched = tmp_path / "schedule.csv"
+    sched.write_text(f"# comment line\nname,date\nCPI,{soon}\nCPI,2001-01-01\nGDP,{soon}\n")
+    real = fm.scheduled_dates
+    monkeypatch.setattr(fm, "scheduled_dates", lambda name: real(name, sched))
+    for name in ("alfred_release_dates", "fred_release_calendar"):
+        monkeypatch.setattr(fm.sources, name, _down)
+    monkeypatch.setattr(fm.sources, "fomc_decision_dates", lambda y: [])
+    with pytest.raises(fm.PartialRefresh):
+        fm.fetch_calendar(2010, tmp_path)
+    cal = EventCalendar.from_csv(tmp_path / "calendar.csv")
+    assert sorted((e.name, e.ts.date()) for e in cal.events) == [("CPI", soon), ("GDP", soon)]
+
+
+def test_committed_schedule_parses(fm):
+    for name in ("Non-farm payrolls", "CPI", "Retail sales", "GDP"):
+        assert fm.scheduled_dates(name), name

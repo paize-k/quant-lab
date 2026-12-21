@@ -60,6 +60,18 @@ def _saved_dates(out: Path, name: str) -> List[date]:
                    if e.name == name})
 
 
+SCHEDULE_CSV = HERE / "src" / "quant_lab" / "forex" / "data" / "us_release_schedule.csv"
+
+
+def scheduled_dates(name: str, path: Path = SCHEDULE_CSV) -> List[date]:
+    """Upcoming release dates for ``name`` from the hand-copied official
+    schedule (BLS, Census, BEA pages), the fallback for FRED's calendar."""
+    if not path.exists():
+        return []
+    df = pd.read_csv(path, comment="#")
+    return sorted(date.fromisoformat(d) for d in df.loc[df["name"] == name, "date"])
+
+
 def _fetch_or_keep(what: str, fetch: Callable[[], Iterable[date]], keep: Iterable[date],
                    failures: List[str]) -> Set[date]:
     """``fetch()``, or the saved ``keep`` dates (with a note) if the site fails."""
@@ -76,7 +88,9 @@ def fetch_calendar(first_year: int, out: Path) -> None:
     """Each source is tried on its own. ALFRED and FRED often time out from
     home connections; when one does, the dates already in calendar.csv are
     kept for that release, so one slow website never blanks the calendar or
-    stops the other downloads."""
+    stops the other downloads. Upcoming dates also come from the official
+    schedule in forex/data/us_release_schedule.csv, so they're there even
+    when FRED never answers."""
     events, failures = [], []
     today, this_year = date.today(), date.today().year
     for name, (series, rid, _) in US_RELEASES.items():
@@ -89,7 +103,7 @@ def fetch_calendar(first_year: int, out: Path) -> None:
             f"{name} upcoming dates (FRED)",
             lambda: {d for y in (this_year, this_year + 1) for d in sources.fred_release_calendar(rid, y)},
             [d for d in saved if d > today], failures)
-        ahead = {d for d in ahead if d > today}
+        ahead = {d for d in ahead | set(scheduled_dates(name)) if d > today}
         print(f"  {name}: {len(past)} past release dates ({series}), {len(ahead)} upcoming", file=sys.stderr)
         events += us_release_events(name, sorted(past | ahead))
     fomc = _fetch_or_keep("FOMC dates (federalreserve.gov)", lambda: sources.fomc_decision_dates(first_year),
