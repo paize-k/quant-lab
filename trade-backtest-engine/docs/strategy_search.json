@@ -305,17 +305,23 @@
     {
       "id": "multi-asset-trend",
       "name": "Multi-asset trend (indices, metals, oil, bonds)",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Hurst, Ooi & Pedersen",
       "added": "2026-12-03",
-      "tested": null,
-      "data": "OANDA CFDs daily",
+      "tested": "2026-12-21",
+      "data": "OANDA daily 2006-2026, 55 CFDs",
       "why": "Trend works better across asset classes than inside FX",
-      "rank": 7,
-      "metrics": {},
-      "note": "lab written (multi_trend_lab.py), random-walk check passed; waiting for 20y daily data",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.14,
+        "deflated_sharpe": 0.03,
+        "pbo": 0.22,
+        "trades_per_week": 24.0,
+        "net_return_pct_yr": -1.4
+      },
+      "note": "Signal real (beats 30/30 random signs) but OANDA financing kills it: Sharpe +0.39 at 0% markup, +0.19 at 1%, -0.12 at 2.5%. Futures only.",
+      "pr": 45,
+      "report": "reports/multi_asset_trend.txt"
     },
     {
       "id": "footprint-absorption",
@@ -747,17 +753,22 @@
     {
       "id": "intraday-momentum",
       "name": "Market intraday momentum (last half hour follows the first) + overnight gap fade",
-      "status": "testing",
+      "status": "no_edge",
       "source": "Gao, Han, Li & Zhou 2018 (JFE); Baltussen et al. 2021 (JFE); Lou, Polk & Skouras 2019 (JFE)",
       "added": "2026-12-21",
-      "tested": null,
-      "data": "OANDA 5-min index CFDs (NAS100, SPX500; holdouts US30, DE30)",
+      "tested": "2026-12-21",
+      "data": "OANDA M5 NAS100/SPX500 2018-2026, holdouts US30/DE30",
       "why": "peer-reviewed, decades of US data, intraday fits Alpha (no weekend holds)",
-      "rank": 1,
-      "metrics": {},
-      "note": "lab written, random-walk check passed (Weak/No edge on noise); running on the PC",
-      "pr": null,
-      "report": null
+      "rank": null,
+      "metrics": {
+        "wf_sharpe": -0.66,
+        "deflated_sharpe": 0.24,
+        "pbo": 0.6,
+        "trades_per_week": 9.5
+      },
+      "note": "Paper rule (first 30m) loses even at mid; best (prior half hour) +0.8 bps mid, +0.1 net, only 2020-22. Gap fade WF -0.28, DSR 0.07, below always long. Futures only.",
+      "pr": 45,
+      "report": "reports/intraday_momentum.txt"
     }
   ],
   "activity": [
@@ -1210,6 +1221,21 @@
       "ts": "2026-12-21T15:23:48Z",
       "id": "multi-asset-trend",
       "text": "Started testing: lab written (multi_trend_lab.py), random-walk check passed; waiting for 20y daily data"
+    },
+    {
+      "ts": "2026-12-21T15:25:50Z",
+      "id": "intraday-momentum",
+      "text": "Result: no edge (WF Sharpe -0.66, DSR 0.24, PBO 0.60)"
+    },
+    {
+      "ts": "2026-12-21T15:26:36Z",
+      "id": "multi-asset-trend",
+      "text": "Result: no edge (WF Sharpe -0.14, DSR 0.03, PBO 0.22)"
+    },
+    {
+      "ts": "2026-12-21T15:26:36Z",
+      "id": "intraday-momentum",
+      "text": "Result: no edge (WF Sharpe -0.66, DSR 0.24, PBO 0.60)"
     }
   ]
 }
